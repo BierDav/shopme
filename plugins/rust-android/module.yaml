@@ -1,0 +1,9 @@
+# Cross-compiles the Rust storage library with the Android NDK into the
+# jniLibs directory of the module it is enabled in (the Android app).
+product: jvm/amper-plugin
+
+dependencies:
+  - ../cargo-support
+
+pluginInfo:
+  settingsClass: at.quickme.shopme.build.rustandroid.RustAndroidSettings

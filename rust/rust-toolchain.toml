@@ -1,0 +1,11 @@
+[toolchain]
+# rocky-sdk 0.1.0-alpha.6 needs Rust 1.99.
+channel = "1.99.0"
+profile = "minimal"
+targets = [
+    "aarch64-apple-darwin",
+    "aarch64-linux-android",
+    "x86_64-linux-android",
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+]

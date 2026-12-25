@@ -1,0 +1,9 @@
+package at.quickme.shopme
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+actual fun Modifier.keyboardNestedScroll(): Modifier = this
+
+@Composable
+actual fun hasPhysicalKeyboard(): Boolean = true

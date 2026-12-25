@@ -1,0 +1,10 @@
+# Builds the Rust storage library as static libraries for iOS devices and the
+# simulator, and contributes a cinterop definition that links them, to the
+# module it is enabled in (shared).
+product: jvm/amper-plugin
+
+dependencies:
+  - ../cargo-support
+
+pluginInfo:
+  settingsClass: at.quickme.shopme.build.rustios.RustIosSettings

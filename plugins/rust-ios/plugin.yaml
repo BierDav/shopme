@@ -1,0 +1,18 @@
+tasks:
+  cargoIos:
+    action: !at.quickme.shopme.build.rustios.buildIosLibraries
+      crateDir: ${project.rootDir}/${pluginSettings.crate}
+      cargoTargetDir: ${project.rootDir}/build/cargo
+      library: ${pluginSettings.library}
+      header: ${pluginSettings.header}
+      packageName: ${pluginSettings.packageName}
+      deploymentTarget: ${pluginSettings.deploymentTarget}
+      libraryDir: ${taskOutputDir}/native
+      defFile: ${taskOutputDir}/rust.def
+
+generated:
+  cinteropDefinitions:
+    # Fragment modifiers carry their `@` here (the docs' examples omit it). "@ios" is src@ios,
+    # shared by iosArm64 and iosSimulatorArm64; the .def selects each target's library.
+    - defFile: ${tasks.cargoIos.action.defFile}
+      fragment: "@ios"
