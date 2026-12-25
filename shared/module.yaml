@@ -1,0 +1,34 @@
+product:
+  type: kmp/lib
+  platforms: [android, iosArm64, iosSimulatorArm64, jvm]
+
+dependencies:
+  - $compose.runtime
+  - $compose.foundation
+  - $compose.material3
+  - $compose.ui
+  - $compose.components.resources
+  - $compose.preview
+  - $compose.hotReload.runtimeApi
+  - $libs.androidx.lifecycle.viewmodel.compose
+  - $libs.androidx.lifecycle.runtime.compose
+  - $libs.jetbrains.navigation3.ui
+
+dependencies@android:
+  - $compose.uiTooling
+  - $libs.androidx.credentials
+  - $libs.androidx.credentials.play.services
+
+plugins:
+  # Links the Rust storage library into the iOS framework through cinterop.
+  rust-ios: enabled
+
+settings:
+  kotlin:
+    serialization: json
+  compose:
+    enabled: true
+    resources:
+      packageName: at.quickme.shopme.resources
+      # Generate public accessors so other modules (and previews) can use Res.*
+      exposedAccessors: true

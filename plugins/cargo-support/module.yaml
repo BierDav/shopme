@@ -1,0 +1,3 @@
+# Shared logic of the rust-* plugins: finding cargo and the NDK, running
+# cargo for a target and copying its artifacts only when they changed.
+product: jvm/lib

@@ -1,0 +1,34 @@
+[package]
+name = "shopme-store"
+description = "shopme's storage layer: one rocky database per device, opened by one passkey"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.99"
+publish = false
+
+[lib]
+# cdylib for the JVM and Android (JNI), staticlib for iOS (cinterop).
+# The cargo plugins pick one with `cargo rustc --crate-type`.
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+rocky-sdk = "=0.1.0-alpha.6"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+data-encoding = "2"
+# Cargo.lock pins libc to 0.2.189: from 0.2.190 libc gates the routing and
+# in6_ifreq definitions to macOS, which breaks iroh's netwatch/netdev on iOS.
+# Builds use --locked so the pin holds.
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+# Fast enough to build for four targets, small enough to ship.
+opt-level = 2
+codegen-units = 16
+lto = false
+strip = true
+panic = "unwind"
+
