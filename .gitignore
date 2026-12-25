@@ -1,6 +1,9 @@
 .DS_Store
-/build/
+build/
+.gradle/
+.kotlin/
 .idea/
+local.properties
 **/module.xcodeproj/*
 !**/module.xcodeproj/project.pbxproj
 !**/module.xcodeproj/xcshareddata/
@@ -8,6 +11,4 @@
 **/xcshareddata/WorkspaceSettings.xcsettings
 xcuserdata
 
-# Rust storage library: built by the rust-android plugin
-/androidApp/jniLibs/
 /rust/**/target/

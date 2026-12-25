@@ -5,5 +5,7 @@
 
 *.png binary
 
-# Kotlin CLI wrapper without extension
-kotlin text eol=lf
+# Gradle wrapper without extension
+gradlew text eol=lf
+
+*.jar binary

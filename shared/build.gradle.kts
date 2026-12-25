@@ -1,0 +1,81 @@
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.compose)
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.overdub)
+}
+
+overdub { release = "1.0" } // the version in the stores
+
+kotlin {
+    jvm()
+    android {
+        namespace = "at.quickme.shopme.shared"
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
+        minSdk = 26
+    }
+    iosTarget(iosArm64(), "aarch64-apple-ios")
+    iosTarget(iosSimulatorArm64(), "aarch64-apple-ios-sim")
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(libs.androidx.lifecycle.runtime.compose)
+            implementation(libs.androidx.lifecycle.viewmodel.compose)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.ui.tooling.preview)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.navigation3.ui)
+        }
+        commonTest.dependencies { implementation(kotlin("test")) }
+        androidMain.dependencies {
+            implementation(libs.androidx.credentials)
+            implementation(libs.androidx.credentials.play.services)
+        }
+    }
+}
+
+val cargoHost =
+    tasks.register<CargoBuild>("cargoHost") {
+        crate = rootProject.layout.projectDirectory.dir("rust/shopme-store")
+        library = "shopme_store"
+        targets = listOf(hostTarget())
+        crateType = CrateType.Dynamic
+        output = layout.buildDirectory.dir("cargo/host")
+    }
+
+// Where NativeLibrary looks for it.
+tasks.named<ProcessResources>("jvmProcessResources") { from(cargoHost) { into("native") } }
+
+/** The framework of the Xcode project, with the storage library for [rustTarget] inside. */
+fun iosTarget(target: KotlinNativeTarget, rustTarget: String) {
+    val cargo =
+        tasks.register<CargoBuild>("cargo" + target.name.replaceFirstChar(Char::uppercase)) {
+            crate = rootProject.layout.projectDirectory.dir("rust/shopme-store")
+            library = "shopme_store"
+            targets = listOf(rustTarget)
+            crateType = CrateType.Static
+            environment.put("IPHONEOS_DEPLOYMENT_TARGET", "16.0")
+            output = layout.buildDirectory.dir("cargo/${target.name}")
+        }
+    target.compilations.named("main") {
+        cinterops.create("rust") {
+            definitionFile = layout.projectDirectory.file("src/nativeInterop/rust.def")
+            includeDirs(rootProject.layout.projectDirectory.dir("rust/shopme-store/include"))
+            extraOpts("-libraryPath", layout.buildDirectory.dir("cargo/${target.name}/$rustTarget").get().asFile.path)
+        }
+        tasks.named(cinterops.getByName("rust").interopProcessingTaskName) {
+            inputs.files(cargo).withPropertyName("rustLibrary")
+        }
+    }
+    target.binaries.framework {
+        baseName = "KotlinModules"
+        isStatic = true
+    }
+}

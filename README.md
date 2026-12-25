@@ -1,35 +1,51 @@
-# Kotlin Multiplatform project
+# shopme
 
-This project is targeting Android, iOS, Desktop (JVM), built with
-the [Kotlin Toolchain](https://kotlin-toolchain.org/latest/).
+A shopping list for Android, iOS and the desktop that syncs directly between your devices. It is written
+in Kotlin with [Compose Multiplatform](https://kotlinlang.org/compose-multiplatform/) and built with Gradle.
 
 - [/androidApp](./androidApp) contains the Android application.
 - [/desktopApp](./desktopApp) contains the desktop (JVM) application.
-- [/iosApp](./iosApp) contains the iOS application.
-- [/shared](./shared) holds the code shared across your applications — Compose UI,
-  business logic, and platform-specific implementations. [src](./shared/src) is for common code; the
-  sibling `src@<platform>` folders (for example `src@android`) hold code compiled only for the platform named in the
-  folder.
+- [/iosApp](./iosApp) contains the Xcode project of the iOS application.
+- [/shared](./shared) holds the code shared across the applications: Compose UI, business logic, and
+  platform-specific implementations.
+- [/rust](./rust) holds the storage library.
 
-The `kotlin` (macOS/Linux) and `kotlin.bat` (Windows) scripts in the project root are self-bootstrapping wrappers for
-the Kotlin Toolchain: they download the pinned toolchain version on first use, so no separate installation is required.
-Build the whole project with `./kotlin build`.
+### Setup
+
+You need JDK 17 or newer, [rustup](https://rustup.rs), the Android SDK with an NDK, and Xcode for iOS.
+[Overdub](https://github.com/BierDav/overdub) has no release yet, so build it once, and again when its version in
+[`libs.versions.toml`](./gradle/libs.versions.toml) changes:
+
+```sh
+scripts/install-overdub.sh
+```
 
 ### Running
 
-Run each module from the command line:
+- Android app: `./gradlew :androidApp:installDebug`
+- Desktop app: `./gradlew :desktopApp:run`
+- iOS app: open `iosApp/module.xcodeproj` in Xcode
 
-- Android app: `./kotlin run -m androidApp`
-- Desktop app: `./kotlin run -m desktopApp`
-- iOS app: `./kotlin run -m iosApp`
+### Hot reload
+
+The Android debug build shows every saved change of `shared` while it runs, and keeps its state. Install and start
+it, then run this next to it:
+
+```sh
+adb reverse tcp:4280 tcp:4280
+build/overdub/modules/cli/build/install/overdub/bin/overdub dev --target android
+```
+
+Changes in `androidApp`, in the Rust code or in the libraries need a new build. The release build can't be
+reloaded: only the debug build contains `overdub-dev`.
 
 ### Testing
 
-Run the project's tests with `./kotlin test`, or `./kotlin test -m <module>` for a single module.
+`./gradlew :shared:jvmTest`
 
 ## Storage
 
-The shopping list lives in a [rocky](https://github.com/BierDav/rocky) database (`rocky-sdk 0.1.0-alpha.6`),
+The shopping list lives in a [rocky](https://github.com/BierDav/rocky) database (`rocky-sdk 0.1.0-beta.42`),
 wrapped by the Rust crate [`rust/shopme-store`](./rust/shopme-store). Kotlin calls it via one JSON entry point:
 JNI on desktop and Android, and a C function bound through cinterop on iOS.
 
@@ -44,26 +60,25 @@ that identity and holds one database.
 - **Desktop has no passkeys.** It uses the 24-word recovery phrase of the same secret instead. Any device can
   show it under *Devices → Show recovery phrase*.
 
-**Sync.** Each installation publishes its contact in the replicated `devices` table and saves the other devices'
-contacts as peers, so every device can reach every other one. The store reconciles right after each local write
-and every 15 s otherwise.
+**Sync.** rocky syncs live over [iroh](https://www.iroh.computer): commits go out as they happen, and the devices
+of a database find each other.
 
 **Ordering.** Entries are ordered by lexicographic fractional-index keys
-([`FractionalIndex.kt`](./shared/src/storage/FractionalIndex.kt)), so a move rewrites a single row.
+([`FractionalIndex.kt`](./shared/src/commonMain/kotlin/storage/FractionalIndex.kt)), so a move rewrites a single row.
 
 ### Native builds
 
-Gradle isn't used. Local Kotlin Toolchain plugins in [`plugins/`](./plugins) run cargo:
+The `CargoBuild` task in [`buildSrc`](./buildSrc/src/main/kotlin/CargoBuild.kt) runs cargo:
 
-| Plugin         | Module       | Output                                                     |
-|----------------|--------------|------------------------------------------------------------|
-| `rust-jvm`     | `desktopApp` | host `cdylib`, bundled as a resource                       |
-| `rust-android` | `androidApp` | `jniLibs/arm64-v8a/libshopme_store.so` (NDK from the SDK)  |
-| `rust-ios`     | `shared`     | static library and generated cinterop `.def`               |
+| Task                                       | Module       | Output                                       |
+|--------------------------------------------|--------------|----------------------------------------------|
+| `cargoHost`                                | `shared`     | host `cdylib`, a resource of the desktop app |
+| `cargoAndroid`                             | `androidApp` | `libshopme_store.so` for `arm64-v8a`         |
+| `cargoIosArm64`, `cargoIosSimulatorArm64`  | `shared`     | static library inside the Kotlin framework   |
 
-You need rustup; [`rust/rust-toolchain.toml`](./rust/rust-toolchain.toml) pins the compiler and targets. Builds use
-`--locked`, and `Cargo.lock` pins `libc 0.2.189` because newer versions break the iOS build of iroh's
-network stack.
+[`rust/rust-toolchain.toml`](./rust/rust-toolchain.toml) pins the compiler and targets, and builds use `--locked`.
+iOS needs rocky's fixed copy of `netdev`, see `[patch.crates-io]` in
+[`Cargo.toml`](./rust/shopme-store/Cargo.toml).
 
 Supported targets:
 
@@ -88,8 +103,8 @@ files there.
 Start two desktop instances, each with its own data directory:
 
 ```sh
-SHOPME_DATA_DIR=/tmp/shopme-a ./kotlin run -m desktopApp
-SHOPME_DATA_DIR=/tmp/shopme-b ./kotlin run -m desktopApp
+SHOPME_DATA_DIR=/tmp/shopme-a ./gradlew :desktopApp:run
+SHOPME_DATA_DIR=/tmp/shopme-b ./gradlew :desktopApp:run
 ```
 
 Create a database in the first instance and copy its contact from *Devices*. Then sign in with the recovery
@@ -108,8 +123,3 @@ cargo run --release --example link_smoke -- second /tmp/smoke
 shopme is licensed under the [Apache License 2.0](./LICENSE). Its dependencies have licenses of their own. In
 particular, [rocky](https://github.com/BierDav/rocky) is under the PolyForm Noncommercial License 1.0.0, which also
 applies to it inside a built app.
-
----
-
-Learn more
-about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html), [Kotlin Toolchain](https://kotlin-toolchain.org/latest/), [Compose Multiplatform](https://kotlinlang.org/compose-multiplatform/), [Kotlin/Wasm](https://kotl.in/wasm/), [Ktor](https://ktor.io/).

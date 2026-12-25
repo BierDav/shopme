@@ -9,17 +9,17 @@ publish = false
 
 [lib]
 # cdylib for the JVM and Android (JNI), staticlib for iOS (cinterop).
-# The cargo plugins pick one with `cargo rustc --crate-type`.
+# The CargoBuild tasks pick one with `cargo rustc --crate-type`.
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
-rocky-sdk = "=0.1.0-alpha.6"
+rocky-sdk = "=0.1.0-beta.42"
+rocky-iroh = "=0.1.0-beta.42"
+# Only for `key_bytes`: the SDK builds a root key from a phrase, a passkey yields bytes.
+rocky-credentials = "=0.1.0-beta.42"
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 data-encoding = "2"
-# Cargo.lock pins libc to 0.2.189: from 0.2.190 libc gates the routing and
-# in6_ifreq definitions to macOS, which breaks iroh's netwatch/netdev on iOS.
-# Builds use --locked so the pin holds.
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 jni = { version = "0.21", default-features = false }
@@ -32,3 +32,7 @@ lto = false
 strip = true
 panic = "unwind"
 
+# iroh's netdev does not build for iOS with current versions of libc. rocky carries a fixed copy
+# and asks apps for iOS to use it; keep the tag in step with the version of rocky-sdk.
+[patch.crates-io]
+netdev = { git = "https://github.com/BierDav/rocky", tag = "v0.1.0-beta.42" }

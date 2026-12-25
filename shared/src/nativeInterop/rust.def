@@ -1,0 +1,7 @@
+package = at.quickme.shopme.storage.rust
+headers = shopme_store.h
+headerFilter = shopme_store.h
+# Embedded here because the app links the Kotlin framework statically. Its Xcode project repeats
+# the linkerOpts, which only reach what Kotlin links itself.
+staticLibraries = libshopme_store.a
+linkerOpts = -framework Network -framework Security -framework SystemConfiguration -framework CoreFoundation -lresolv -lc++

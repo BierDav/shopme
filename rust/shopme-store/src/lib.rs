@@ -3,7 +3,6 @@
 //! Kotlin reaches [`store::dispatch`] through JNI on the JVM and Android and
 //! through a C function on iOS. Every call blocks its thread; callers run
 //! it on an IO dispatcher.
-mod devices;
 mod schema;
 mod store;
 

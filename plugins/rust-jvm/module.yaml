@@ -1,9 +1,0 @@
-# Builds the Rust storage library for the build machine and bundles it as a
-# classpath resource of the module it is enabled in (the desktop app).
-product: jvm/amper-plugin
-
-dependencies:
-  - ../cargo-support
-
-pluginInfo:
-  settingsClass: at.quickme.shopme.build.rustjvm.RustSettings

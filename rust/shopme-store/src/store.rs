@@ -6,11 +6,12 @@
 //! the owner identity is derived from it. Every installation is a linked
 //! node of that one identity, so every node is trusted and full. There are
 //! no invitations, partial devices or other identities.
-use crate::{devices, schema};
+use crate::schema;
 use data_encoding::HEXLOWER;
+use rocky_credentials::key_bytes;
 use rocky_sdk::{
-    AwaitingLink, Configuration, Database, Failure, IdentityProvider, Network, NetworkService,
-    RootKey, SqlValue, transport::TransportOptions,
+    Configuration, Database, IntoSqlValue, LinkCode, LinkRequest, PendingLink, RootKey,
+    SqlValue,
 };
 use serde_json::{Value, json};
 use std::{
@@ -18,7 +19,9 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
     time::Duration,
 };
-use tokio::{sync::{Notify, watch}, task::AbortHandle};
+use tokio::sync::watch;
+
+type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread()
@@ -39,31 +42,14 @@ struct State {
 }
 
 struct Store {
-    database: Arc<Database>,
-    network: Option<NetworkService>,
+    database: Database,
     /// Bumped on every committed change of the entries table.
     changes: watch::Receiver<u64>,
-    /// Wakes the sync loop right after a local write.
-    nudge: Arc<Notify>,
-    sync: AbortHandle,
 }
 
-impl Drop for Store {
-    fn drop(&mut self) {
-        self.sync.abort();
-    }
-}
-
-/// How often the node reconciles with its peers when nothing nudged it.
-const SYNC_INTERVAL: Duration = Duration::from_secs(15);
-
-/// A link in progress on the new device. The identity signer lives here,
-/// in memory, only until the link completes or is cancelled.
-struct Linking {
-    contact: String,
-    identity: Arc<dyn IdentityProvider>,
-    pending: Arc<AwaitingLink>,
-}
+/// A link in progress on the new device. It holds the identity's signer, in
+/// memory, only until the link completes or is cancelled.
+type Linking = Arc<PendingLink>;
 
 /// Handles one JSON request and answers `{"ok": ...}` or `{"error": ...}`.
 pub fn dispatch(request: &str) -> String {
@@ -98,32 +84,19 @@ fn handle(op: &str, request: &Value) -> Result<Value, Failure> {
         "reset" => reset(),
         "close" => close(),
         // Keys ------------------------------------------------------------
-        "phrase" => Ok(json!(RootKey::from_secret(secret(request)?).phrase())),
+        "phrase" => Ok(json!(key_bytes::root_key(secret(request)?).phrase())),
         // Platforms without passkeys: a fresh root secret, shown once as a phrase.
-        "generateSecret" => Ok(json!(HEXLOWER.encode(&RootKey::generate().secret()))),
+        "generateSecret" => Ok(json!(HEXLOWER.encode(&key_bytes::root_secret(&RootKey::generate())))),
         "secretFromPhrase" => {
             let root = RootKey::from_phrase(text(request, "phrase")?)?;
-            Ok(json!(HEXLOWER.encode(&root.secret())))
+            Ok(json!(HEXLOWER.encode(&key_bytes::root_secret(&root))))
         }
         // Linking other devices, on an installed node ----------------------
-        "contact" => run(async { store()?.database.session().contact().await }).map(Value::from),
+        "contact" => run(async { Ok(json!(store()?.database.contact().await?.uri)) }),
         "linkRequests" => link_requests(),
-        // Diagnostics: the peers this node knows and a one-off reconciliation.
-        "peers" => run(async { store()?.database.session().peers().await })
-            .and_then(|peers| serde_json::to_value(peers).map_err(|error| error.to_string().into())),
-        "sync" => run(async { store()?.database.session().sync_once().await })
-            .and_then(|report| serde_json::to_value(report).map_err(|error| error.to_string().into())),
-        "approveLink" => {
-            let node = text(request, "node")?.to_owned();
-            let code = text(request, "code")?.to_owned();
-            run(async { store()?.database.session().confirm_link(&node, &code).await })?;
-            Ok(Value::Null)
-        }
-        "setAutomaticSync" => {
-            let enabled = request.get("enabled").and_then(Value::as_bool).unwrap_or(true);
-            run(async { store()?.database.session().set_automatic_sync(enabled).await })?;
-            Ok(Value::Null)
-        }
+        "approveLink" => approve_link(text(request, "node")?, text(request, "code")?),
+        // Diagnostics: a one-off reconciliation.
+        "sync" => run(async { Ok(json!(store()?.database.sync_now().await?.to_string())) }),
         // Data ------------------------------------------------------------
         "query" => query(text(request, "sql")?, params(&request["params"])?),
         "write" => write(&request["statements"]),
@@ -150,9 +123,11 @@ fn store() -> Result<Arc<Store>, Failure> {
         .ok_or_else(|| "the database is not open".into())
 }
 
+/// Syncs live over iroh: commits go out as they happen, and the devices of a
+/// database find each other.
 fn configuration(directory: &Path) -> Result<Configuration, Failure> {
     Ok(Configuration::new(directory, &schema::schema()?)?
-        .network(Network::Owned(Arc::new(TransportOptions::default()))))
+        .network(rocky_iroh::Options::default().into()))
 }
 
 fn directory() -> Result<PathBuf, Failure> {
@@ -163,8 +138,9 @@ fn directory() -> Result<PathBuf, Failure> {
 }
 
 /// Remembers the data directory and opens the installation in it, if any.
-/// Answers `ready` or `empty`; a half-finished link answers `empty` too,
-/// after clearing it, since its continuation died with the process.
+/// Answers `ready`, `empty` or `broken`: such as a half-finished link, since
+/// its continuation died with the process, or a database in the format of an
+/// older rocky.
 fn init(directory: &str) -> Result<Value, Failure> {
     let directory = PathBuf::from(directory);
     {
@@ -178,12 +154,12 @@ fn init(directory: &str) -> Result<Value, Failure> {
         return Ok(json!({ "state": "empty" }));
     }
     let configuration = configuration(&directory)?;
-    match run(configuration.open()) {
-        Ok(opened) => {
-            install(opened.database, opened.network)?;
+    match run(async { Ok(configuration.open().await?) }) {
+        Ok(database) => {
+            install(database)?;
             Ok(json!({ "state": "ready" }))
         }
-        // Such as a link the process died in: only a reset helps.
+        // Only a reset helps.
         Err(error) => Ok(json!({ "state": "broken", "error": error.to_string() })),
     }
 }
@@ -193,49 +169,15 @@ fn is_installed(directory: &Path) -> bool {
     std::fs::read_dir(directory).is_ok_and(|mut entries| entries.next().is_some())
 }
 
-fn install(database: Arc<Database>, network: Option<NetworkService>) -> Result<(), Failure> {
-    if std::env::var("ENABLE_AUTO_SYNC").is_ok() {
-        run(database.session().set_automatic_sync(true))?;
-    }
-    let events = run(database.observe_tables(Some(vec![schema::ENTRIES.into()])))?;
+fn install(database: Database) -> Result<(), Failure> {
+    let mut events = run(async { Ok(database.observe(&[schema::ENTRIES]).await?) })?;
     let (sender, changes) = watch::channel(0_u64);
     RUNTIME.spawn(async move {
         while events.next().await.is_ok() {
             sender.send_modify(|version| *version += 1);
         }
     });
-    // rocky's automatic sync is not prompt enough to push a fresh local write
-    // before the app goes to the background, so reconcile after every write
-    // and periodically to pick up the other devices' changes.
-    let nudge = Arc::new(Notify::new());
-    let sync = RUNTIME
-        .spawn({
-            let database = database.clone();
-            let nudge = nudge.clone();
-            async move {
-                let mut saved = std::collections::HashSet::new();
-                loop {
-                    // Contacts change with the network; keep ours current and
-                    // learn the others' (see `devices`).
-                    if let Err(error) = devices::announce(&database).await {
-                        eprintln!("shopme: announcing this device failed: {error}");
-                    }
-                    if let Err(error) = devices::connect(&database, &mut saved).await {
-                        eprintln!("shopme: saving peers failed: {error}");
-                    }
-                    let _ = database.session().sync_once().await;
-                    let _ = tokio::time::timeout(SYNC_INTERVAL, nudge.notified()).await;
-                }
-            }
-        })
-        .abort_handle();
-    state().store = Some(Arc::new(Store {
-        database,
-        network,
-        changes,
-        nudge,
-        sync,
-    }));
+    state().store = Some(Arc::new(Store { database, changes }));
     Ok(())
 }
 
@@ -247,35 +189,22 @@ fn create(secret: [u8; 32]) -> Result<Value, Failure> {
         return Err("this device already holds a database".into());
     }
     let configuration = configuration(&directory)?;
-    let root: Arc<dyn IdentityProvider> = Arc::new(RootKey::from_secret(secret));
-    let opened = run(configuration.create_with_root(root))?;
-    install(opened.database, opened.network)?;
+    let root = key_bytes::root_key(secret);
+    let owner = Arc::new(root.identity());
+    let database =
+        run(async { Ok(configuration.create_with_root(Arc::new(root), owner).await?) })?;
+    install(database)?;
     Ok(json!({ "state": "ready" }))
 }
 
 /// Asks the node `contact` names to link this device into the passkey's
 /// identity. Answers the code both devices must show.
 fn link_start(secret: [u8; 32], contact: &str) -> Result<Value, Failure> {
-    let directory = directory()?;
-    let configuration = configuration(&directory)?;
-    let identity: Arc<dyn IdentityProvider> = Arc::new(RootKey::from_secret(secret).identity());
-    let pending = match run(reaching(configuration.link(contact, identity.clone()))) {
-        Ok(opened) => {
-            // The other node had confirmed an earlier request of this node.
-            install(opened.database, opened.network)?;
-            return Ok(json!({ "state": "ready" }));
-        }
-        Err(error) => match error.downcast::<AwaitingLink>() {
-            Ok(pending) => Arc::<AwaitingLink>::from(pending),
-            Err(error) => return Err(error),
-        },
-    };
-    let code = pending.code.clone();
-    state().linking = Some(Linking {
-        contact: contact.trim().to_owned(),
-        identity,
-        pending,
-    });
+    let identity = Arc::new(key_bytes::root_key(secret).identity());
+    let configuration = configuration(&directory()?)?.identity(identity);
+    let pending = run(reaching(configuration.link(contact.trim())))?;
+    let code = pending.code().to_string();
+    state().linking = Some(Arc::new(pending));
     Ok(json!({ "state": "awaitingConfirmation", "code": code }))
 }
 
@@ -284,31 +213,27 @@ fn link_start(secret: [u8; 32], contact: &str) -> Result<Value, Failure> {
 /// background, and rocky would otherwise wait for it indefinitely.
 const REACH_TIMEOUT: Duration = Duration::from_secs(30);
 
-async fn reaching<T>(link: impl Future<Output = Result<T, Failure>>) -> Result<T, Failure> {
-    tokio::time::timeout(REACH_TIMEOUT, link).await.unwrap_or_else(|_| {
-        Err("Couldn't reach your other device. Open shopme there, keep it on the Devices \
-             screen, and try again"
-            .into())
-    })
+async fn reaching<T>(
+    link: impl Future<Output = Result<T, rocky_sdk::Error>>,
+) -> Result<T, Failure> {
+    match tokio::time::timeout(REACH_TIMEOUT, link).await {
+        Ok(linked) => Ok(linked?),
+        Err(_) => Err("Couldn't reach your other device. Open shopme there, keep it on the \
+                       Devices screen, and try again"
+            .into()),
+    }
 }
 
 /// Completes the link once the other device confirmed `code`. Until then it
 /// fails with a message the caller may retry on.
 fn link_confirm(code: &str) -> Result<Value, Failure> {
-    let directory = directory()?;
-    let configuration = configuration(&directory)?;
-    let (contact, identity, pending) = {
-        let state = state();
-        let linking = state.linking.as_ref().ok_or("no link in progress")?;
-        (
-            linking.contact.clone(),
-            linking.identity.clone(),
-            linking.pending.clone(),
-        )
-    };
-    let opened = run(reaching(configuration.confirm_link(&contact, identity, pending, code)))?;
+    let pending = state().linking.clone().ok_or("no link in progress")?;
+    if pending.code().to_string() != code {
+        return Err("another link is in progress".into());
+    }
+    let database = run(reaching(pending.confirm()))?;
     state().linking = None;
-    install(opened.database, opened.network)?;
+    install(database)?;
     Ok(json!({ "state": "ready" }))
 }
 
@@ -331,30 +256,37 @@ fn reset() -> Result<Value, Failure> {
 fn close() -> Result<Value, Failure> {
     let store = state().store.take();
     if let Some(store) = store {
-        run(async {
-            if let Some(network) = &store.network {
-                network.close().await;
-            }
-            store.database.close().await
-        })?;
+        run(async { Ok(store.database.close().await?) })?;
     }
     Ok(Value::Null)
 }
 
 fn link_requests() -> Result<Value, Failure> {
-    let discovered = run(async { store()?.database.session().discovered().await })?;
-    Ok(discovered
-        .links
+    let requests = run(async { Ok(store()?.database.link_requests().await?) })?;
+    Ok(requests
         .into_iter()
-        .map(|link| {
+        .map(|LinkRequest { device, code, approved, .. }| {
             json!({
-                "node": link.node,
-                "code": link.code,
-                "received": link.received,
-                "confirmed": link.confirmed,
+                "node": device.to_string(),
+                "code": code.to_string(),
+                "confirmed": approved,
             })
         })
         .collect())
+}
+
+fn approve_link(node: &str, code: &str) -> Result<Value, Failure> {
+    let code: LinkCode = code.parse()?;
+    run(async {
+        let database = &store()?.database;
+        let requests = database.link_requests().await?;
+        let request = requests
+            .iter()
+            .find(|request| request.device.to_string() == node)
+            .ok_or("the request expired")?;
+        database.approve_link(request.device, &code).await?;
+        Ok(Value::Null)
+    })
 }
 
 fn query(sql: &str, params: Vec<SqlValue>) -> Result<Value, Failure> {
@@ -378,9 +310,8 @@ fn query(sql: &str, params: Vec<SqlValue>) -> Result<Value, Failure> {
 /// Runs `statements` (`[{sql, params, allocate?}]`) in one transaction.
 ///
 /// A statement with `"allocate": "<table>"` inserts a new row: rocky picks
-/// its id, which must continue this node's creation log without gaps, and
-/// it goes in front of the statement's parameters. Answers those ids in
-/// statement order.
+/// its id, which goes in front of the statement's parameters. Answers those
+/// ids in statement order.
 fn write(statements: &Value) -> Result<Value, Failure> {
     let statements = statements
         .as_array()
@@ -395,21 +326,19 @@ fn write(statements: &Value) -> Result<Value, Failure> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let store = store()?;
-    let (token, ids) = run(async {
-        let mut transaction = store.database.transaction().await?;
+    let ids = run(store.database.write(async |transaction| {
         let mut ids = Vec::new();
         for (sql, mut params, allocate) in statements {
             if let Some(table) = allocate {
-                let id = transaction.next_id(&table, Vec::new()).await?;
-                params.insert(0, SqlValue::Integer(id));
-                ids.push(id);
+                let id = transaction.next_id(&table).await?.into_sql_value();
+                ids.push(to_json(&id));
+                params.insert(0, id);
             }
             transaction.execute(&sql, params).await?;
         }
-        Ok::<_, Failure>((transaction.commit().await?, ids))
-    })?;
-    store.nudge.notify_one();
-    Ok(json!({ "token": token.map(|token| format!("{token:?}")), "ids": ids }))
+        Ok::<_, Failure>(ids)
+    }))?;
+    Ok(json!({ "ids": ids }))
 }
 
 /// Blocks until the entries table changed after version `since`, or the
@@ -458,6 +387,11 @@ fn params(value: &Value) -> Result<Vec<SqlValue>, Failure> {
                         .ok_or("unsupported number")?,
                 },
                 Value::String(text) => SqlValue::Text(text.clone()),
+                // Such as a row id, the way `to_json` writes it.
+                Value::Object(blob) => {
+                    let hex = blob.get("blob").and_then(Value::as_str);
+                    SqlValue::Blob(HEXLOWER.decode(hex.ok_or("missing blob")?.as_bytes())?)
+                }
                 _ => return Err("unsupported parameter".into()),
             })
         })
