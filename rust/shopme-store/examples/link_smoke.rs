@@ -27,8 +27,8 @@ fn texts() -> Vec<String> {
 
 fn insert(text: &str, position: &str) {
     call(json!({"op": "write", "statements": [{
-        "sql": "INSERT INTO entries (id, kind, text, checked, position) VALUES (?, ?, ?, ?, ?)",
-        "params": ["item", text, false, position],
+        "sql": "INSERT INTO entries (id, kind, text, position) VALUES (?, ?, ?, ?)",
+        "params": ["item", text, position],
         "allocate": "entries",
     }]}))
     .unwrap();
@@ -56,6 +56,10 @@ fn main() {
             assert_eq!(state["state"], "empty");
             call(json!({"op": "create", "secret": SECRET})).unwrap();
             insert("from first", "V1");
+            // Like after a restart of the app: from here on the secret is not in memory.
+            call(json!({"op": "close"})).unwrap();
+            let state = call(json!({"op": "init", "directory": root.join("first")})).unwrap();
+            assert_eq!(state["state"], "ready");
             let contact = call(json!({"op": "contact"})).unwrap();
             std::fs::write(&contact_file, contact.as_str().unwrap()).unwrap();
             println!("first: created, contact written");
@@ -75,17 +79,8 @@ fn main() {
                 texts().contains(&"from second".to_owned())
             });
             println!("first: {:?}", texts());
-            wait_for("both devices announced", Duration::from_secs(30), || {
-                let rows = call(json!({"op": "query", "sql": "SELECT count(*) FROM devices", "params": []})).unwrap();
-                rows["rows"][0][0] == 2
-            });
             // A later write here must reach the second device too.
             insert("late from first", "V2");
-            sleep(Duration::from_secs(3));
-            let peers = call(json!({"op": "peers"})).unwrap();
-            for peer in peers.as_array().unwrap() {
-                println!("first: peer {} {}", peer["node"], peer["choice"]);
-            }
             sleep(Duration::from_secs(10));
             call(json!({"op": "close"})).unwrap();
         }
@@ -115,7 +110,6 @@ fn main() {
                 texts().contains(&"late from first".to_owned())
             });
             println!("second: {:?}", texts());
-            // The write nudges a sync; no explicit one here.
             sleep(Duration::from_secs(10));
             call(json!({"op": "close"})).unwrap();
         }

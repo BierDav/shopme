@@ -1,20 +1,7 @@
-//! Reproducer for the Rocky storage layer sync bottleneck without phones.
+//! Measures how long a write takes to another device, without phones.
 //!
-//! Demonstrates:
-//! 1. Baseline (Current Implementation):
-//!    - `set_automatic_sync` is NOT enabled.
-//!    - Links are non-persistent (`persistent: false`).
-//!    - Every write must tear down and re-dial the link from scratch.
-//!    - `devices::announce` runs on the write critical path, blocking on relay status (`contact()`).
-//!    - If direct IP is unreachable or stale (as happens on mobile where mDNS is broken),
-//!      handshake and reconciliation fall back to the remote relay, taking ~1.5 - 2.5 seconds per write!
-//!
-//! 2. Overcoming the Bottleneck:
-//!    - `set_automatic_sync(true)` is enabled on install.
-//!    - Persistent live links remain open (`state: open`).
-//!    - `publish_links` automatically streams committed frames within 20ms (`LOCAL_SETTLE`).
-//!    - `devices::announce` is decoupled from the per-write critical path.
-//!    - Latency drops from ~2000ms to ~30ms (instantaneous!).
+//! By default the contact holds only the relay and a stale address, as on phones where mDNS does
+//! not work. `BOTTLENECK_MODE=direct` keeps the real addresses.
 //!
 //! Usage:
 //! ```sh
@@ -47,8 +34,8 @@ fn texts() -> Vec<String> {
 fn insert(text: &str, position: &str) {
     let start = Instant::now();
     call(json!({"op": "write", "statements": [{
-        "sql": "INSERT INTO entries (id, kind, text, checked, position) VALUES (?, ?, ?, ?, ?)",
-        "params": ["item", text, false, position],
+        "sql": "INSERT INTO entries (id, kind, text, position) VALUES (?, ?, ?, ?)",
+        "params": ["item", text, position],
         "allocate": "entries",
     }]}))
     .unwrap();
