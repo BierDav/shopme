@@ -85,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -227,12 +228,36 @@ fun ShoppingList(
     }
     LaunchedEffect(follower) { follower.run() }
 
+    // The list keeps a focused row that is out of view right above the others. From there it must not slide over
+    // them to its place.
+    var showingRow by remember { mutableStateOf(false) }
+
+    /** Scrolls to a row that is out of view, and might not even be composed. */
+    suspend fun showRow(id: Long) {
+        val index = state.rows.indexOfFirst { it.key == id }
+        if (index < 0 || listState.layoutInfo.visibleItemsInfo.any { it.index == index }) return
+        follower.key = null
+        // Rows below come in at the bottom, right above the keyboard.
+        val room = listState.layoutInfo.viewportSize.height - bottomPad(keyboardBottom().toFloat()) - with(density) { topPad.toPx() + 72.dp.toPx() }
+        val below = index > listState.firstVisibleItemIndex
+        showingRow = true
+        try {
+            listState.animateScrollToItem(index, if (below) -room.roundToInt().coerceAtLeast(0) else 0)
+        } finally {
+            showingRow = false
+        }
+    }
+
     /** The row whose text field has focus. */
     var focusedKey by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(focusedKey, follower) {
         val entry = state.rows.firstOrNull { it.key == focusedKey }?.entry ?: return@LaunchedEffect
-        // Scrolled away and typing again: back to the row.
-        snapshotFlow { entry.text.text.toString() }.drop(1).collect { follower.key = focusedKey }
+        // Scrolled away and typing again: back to the row, unless a finger takes over.
+        snapshotFlow { entry.text.text.toString() }.drop(1).collect {
+            val shown = launch { showRow(entry.id) }
+            shown.join()
+            if (!shown.isCancelled) follower.key = focusedKey
+        }
     }
 
     // Back ends editing, also in the moment before the keyboard is there to handle it.
@@ -294,7 +319,6 @@ fun ShoppingList(
             when (interaction) {
                 is DragInteraction.Start -> {
                     dragging = true
-                    follower.key = null
                     launch { heldPad.snapTo(keyboardBottom().toFloat()) }
                     willHide = false
                     scrollingWithKeyboard = keyboardHeight > 0 && scrollDragsKeyboard
@@ -311,14 +335,7 @@ fun ShoppingList(
     // A row that should receive focus might be scrolled out (e.g. hidden by the keyboard and
     // therefore not composed). Bring it in first; the row requests focus once it's composed.
     LaunchedEffect(state.pendingFocusId) {
-        val id = state.pendingFocusId ?: return@LaunchedEffect
-        val index = state.rows.indexOfFirst { it.key == id }
-        if (index < 0 || listState.layoutInfo.visibleItemsInfo.any { it.index == index }) return@LaunchedEffect
-        follower.key = null
-        // Rows below come in at the bottom, right above the keyboard.
-        val room = listState.layoutInfo.viewportSize.height - bottomPad(keyboardBottom().toFloat()) - with(density) { topPad.toPx() + 72.dp.toPx() }
-        val below = index > listState.firstVisibleItemIndex
-        listState.animateScrollToItem(index, if (below) -room.roundToInt().coerceAtLeast(0) else 0)
+        showRow(state.pendingFocusId ?: return@LaunchedEffect)
     }
 
     // The list always fills the screen; the keyboard is a bottom content margin (keyboardPad),
@@ -334,12 +351,14 @@ fun ShoppingList(
             }
         }
         // Where the finger can't drag the keyboard: none is open yet, or the platform has no way.
-        val endEditing = remember(density) {
+        val endEditing = remember(density, follower) {
             object : NestedScrollConnection {
                 private var pulled = 0f
 
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                     if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    // Whoever scrolls, by finger or by wheel, may leave the row behind.
+                    follower.key = null
                     pulled = (pulled + available.y).coerceAtLeast(0f)
                     val dragged = scrollDragsKeyboard && keyboardBottom() > 0
                     if (!dragged && pulled > with(density) { 16.dp.toPx() }) focusManager.clearFocus()
@@ -392,6 +411,7 @@ fun ShoppingList(
                                 when {
                                     dragging -> Modifier.offset { IntOffset(0, dragDrop.draggingOffset.roundToInt()) }
                                     settling -> Modifier.offset { IntOffset(0, dragDrop.settlingOffset.value.roundToInt()) }
+                                    showingRow -> Modifier.animateItem(placementSpec = null)
                                     else -> Modifier.animateItem()
                                 },
                             )
@@ -613,7 +633,8 @@ private fun EntryRow(
                     .fillMaxHeight()
                     .then(
                         if (draft) {
-                            Modifier.clickable(press, indication = null) { runCatching { focusRequester.requestFocus() } }
+                            // A click must not take the focus away from the text for a moment.
+                            Modifier.focusProperties { canFocus = false }.clickable(press, indication = null) { runCatching { focusRequester.requestFocus() } }
                         } else {
                             Modifier.triStateToggleable(checkState, press, indication = null, role = Role.Checkbox, onClick = toggle)
                         },

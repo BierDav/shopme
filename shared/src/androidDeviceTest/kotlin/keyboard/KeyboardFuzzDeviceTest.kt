@@ -5,8 +5,12 @@ import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import at.quickme.shopme.ShoppingListState
+import at.quickme.shopme.storage.EntryRecord
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -44,11 +48,32 @@ class KeyboardFuzzDeviceTest {
         assertTrue(failures.isEmpty(), "$counts\n" + failures.joinToString("\n"))
     }
 
-    private fun run(activity: ListActivity, seed: Int, verbose: Boolean): List<Problem> {
-        val random = Random(seed)
-        val list = randomList(random)
-        val steps = randomSteps(random, 14)
-        val px = activity.resources.displayMetrics.density
+    @Test
+    fun onlyPullingTheListDownHidesTheKeyboard() {
+        ActivityScenario.launch(ListActivity::class.java).use { scenario ->
+            lateinit var activity: ListActivity
+            scenario.onActivity { activity = it }
+            SystemClock.sleep(1300)
+            val px = activity.resources.displayMetrics.density
+            val records = List(40) { EntryRecord(it + 1L, if (it == 0) EntryRecord.GROUP else EntryRecord.ITEM, "Entry $it", "a${it + 1000}n") }
+            val topBar = show(activity, ShoppingListState().apply { merge(records, emptyMap()) }, px)
+            fun after(action: Action): Frame {
+                perform(activity, action, topBar, px)
+                SystemClock.sleep(1500)
+                lateinit var frame: Frame
+                instrumentation.runOnMainSync { frame = activity.frames.last() }
+                return frame
+            }
+            assertTrue(after(Action.TapText(3)).keyboardOpen, "The keyboard should open")
+            val further = after(Action.Scroll(distance = -0.5f, millis = 400, holdMillis = 0, andBack = 0f))
+            assertTrue(further.keyboardOpen && further.focused != null, "Scrolling further down should keep the keyboard")
+            val pulled = after(Action.Scroll(distance = 0.55f, millis = 400, holdMillis = 0, andBack = 0f))
+            assertTrue(!pulled.keyboardOpen && pulled.focused == null, "Pulling the list down should hide the keyboard")
+        }
+    }
+
+    /** Returns the lower edge of the title. */
+    private fun show(activity: ListActivity, list: ShoppingListState, px: Float): Float {
         instrumentation.runOnMainSync {
             activity.state = list
             activity.frames.clear()
@@ -62,8 +87,17 @@ class KeyboardFuzzDeviceTest {
         SystemClock.sleep(400)
         var topBar = 0f
         instrumentation.runOnMainSync {
-            topBar = activity.window.decorView.rootWindowInsets.getInsets(android.view.WindowInsets.Type.systemBars()).top + 48 * px
+            topBar = ViewCompat.getRootWindowInsets(activity.window.decorView)!!.getInsets(WindowInsetsCompat.Type.systemBars()).top + 48 * px
         }
+        return topBar
+    }
+
+    private fun run(activity: ListActivity, seed: Int, verbose: Boolean): List<Problem> {
+        val random = Random(seed)
+        val list = randomList(random)
+        val steps = randomSteps(random, 14)
+        val px = activity.resources.displayMetrics.density
+        val topBar = show(activity, list, px)
         for ((index, step) in steps.withIndex()) {
             if (verbose) Log.i(TAG, "${SystemClock.uptimeMillis()} action ${index + 1}: $step")
             activity.action = index + 1
@@ -92,7 +126,7 @@ class KeyboardFuzzDeviceTest {
         // Leave no keyboard for the next run.
         instrumentation.runOnMainSync {
             activity.currentFocus?.clearFocus()
-            activity.state = at.quickme.shopme.ShoppingListState()
+            activity.state = ShoppingListState()
         }
         SystemClock.sleep(700)
         return problems

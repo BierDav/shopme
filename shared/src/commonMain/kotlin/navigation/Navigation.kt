@@ -10,6 +10,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.ui.defaultTransitionSpec
 import androidx.savedstate.serialization.SavedStateConfiguration
 import at.quickme.shopme.AppSession
 import at.quickme.shopme.Platform
@@ -52,6 +53,8 @@ private val navConfiguration = SavedStateConfiguration {
     }
 }
 
+private const val UNDER_LAUNCH_SCREEN = "underLaunchScreen"
+
 /** Replaces the whole back stack with [route] (never leaving it empty in between). */
 fun NavBackStack<NavKey>.resetTo(route: Route) {
     add(route)
@@ -74,9 +77,16 @@ fun ShopmeNavigation(platform: Platform) {
         backStack = backStack,
         // The search for the other devices has its own way out, which stops it.
         onBack = { if (backStack.size > 1 && !AppSession.linking) backStack.removeAt(backStack.lastIndex) },
+        // The launch screen opens up whatever comes next, so that must not move in as well.
+        transitionSpec = {
+            if (UNDER_LAUNCH_SCREEN in initialState.metadata) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                defaultTransitionSpec<NavKey>()()
+            }
+        },
         entryProvider = entryProvider {
-            // The launch screen opens up whatever comes next, so that must not move in as well.
-            entry<Route.Starting>(metadata = NavDisplay.transitionSpec { EnterTransition.None togetherWith ExitTransition.None }) {
+            entry<Route.Starting>(metadata = mapOf(UNDER_LAUNCH_SCREEN to true)) {
                 StartingScreen(platform) { installation ->
                     backStack.resetTo(
                         when (installation) {

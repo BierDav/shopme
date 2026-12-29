@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -81,7 +82,7 @@ class KeyboardFuzz3Test : KeyboardFuzz(2)
 class KeyboardFuzz4Test : KeyboardFuzz(3)
 
 /** Opens a little after a field asks for it, and closes when none does. Like on a phone, at most one frame late. */
-private class SimulatedKeyboard(private val random: Random) {
+internal class SimulatedKeyboard(private val random: Random) {
     var height by mutableFloatStateOf(0f)
         private set
     /** How many fields want to be typed into: two for a moment, when one hands over to the next. */
@@ -124,7 +125,7 @@ private class SimulatedKeyboard(private val random: Random) {
 }
 
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-private class Person(
+internal class Person(
     private val test: SkikoComposeUiTest,
     private val list: ShoppingListState,
     private val steps: List<Step>,
@@ -139,6 +140,16 @@ private class Person(
     private val root get() = test.onAllNodes(isRoot(), useUnmergedTree = true)[0]
 
     fun act() {
+        open()
+        for ((index, step) in steps.withIndex()) {
+            action = index + 1
+            perform(step.action)
+            pause(step.pauseMillis)
+        }
+        pause(4500)
+    }
+
+    fun open() {
         test.mainClock.autoAdvance = false
         test.setContent {
             InterceptPlatformTextInput({ _, _ ->
@@ -154,12 +165,6 @@ private class Person(
             }
         }
         pause(300)
-        for ((index, step) in steps.withIndex()) {
-            action = index + 1
-            perform(step.action)
-            pause(step.pauseMillis)
-        }
-        pause(4500)
     }
 
     private fun frame() {
@@ -170,9 +175,9 @@ private class Person(
         frames += Frame(test.mainClock.currentTime, HEIGHT - keyboard.height, HEIGHT, rows, list.rows.size, focused, fingerDown, action)
     }
 
-    private fun pause(millis: Int) = repeat(millis / 16) { frame() }
+    fun pause(millis: Int) = repeat(millis / 16) { frame() }
 
-    private fun perform(action: Action) {
+    fun perform(action: Action) {
         val now = frames.last()
         val rows = now.rows.values.filter { it.top >= TOP_BAR && it.bottom <= now.keyboardTop - 24 }.sortedBy { it.top }
         fun row(index: Int) = rows.getOrNull(index % maxOf(rows.size, 1))
@@ -199,6 +204,14 @@ private class Person(
                 drag(368f, it.top + 24, action.distance * (now.keyboardTop - TOP_BAR), 400, 100, 0f, holdFirst = 64)
             }
         }
+    }
+
+    fun turnWheel(pixels: Float) {
+        root.performMouseInput {
+            moveTo(Offset(220f, 200f))
+            scroll(pixels)
+        }
+        pause(500)
     }
 
     private fun focusedEntry() = frames.last().focused?.let { id -> list.rows.firstOrNull { it.key == id }?.entry }

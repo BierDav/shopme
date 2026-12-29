@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.os.Build
 import android.os.CancellationSignal
 import android.view.View
 import android.view.animation.LinearInterpolator
@@ -45,7 +46,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-actual fun Modifier.keyboardNestedScroll(): Modifier = composed {
+actual fun Modifier.keyboardNestedScroll(): Modifier = if (!scrollDragsKeyboard) this else composed {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val connection = remember(view) { KeyboardDragConnection(view, scope) }
@@ -68,7 +69,8 @@ actual fun Modifier.keyboardNestedScroll(): Modifier = composed {
         .nestedScroll(connection)
 }
 
-actual val scrollDragsKeyboard = true
+// Before Android 11, apps can't move the keyboard.
+actual val scrollDragsKeyboard = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

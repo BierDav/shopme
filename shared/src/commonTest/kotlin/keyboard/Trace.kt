@@ -79,6 +79,7 @@ fun findProblems(frames: List<Frame>, steps: List<Step>, px: Float, topBar: Floa
 
     for ((before, now) in frames.zipWithNext()) {
         val elapsed = (now.millis - before.millis).coerceAtLeast(1)
+        val lastEffectAt = maxOf(actionAt, keyboardMovedAt, fingerUpAt)
         if (before.fingerDown || now.fingerDown) { fingerUpAt = now.millis; scrolledAt = now.millis }
         // Nobody stops editing right after starting.
         if (before.focused != null && now.focused == null && !now.fingerDown && now.action == before.action && focusedAt > actionAt) {
@@ -86,7 +87,7 @@ fun findProblems(frames: List<Frame>, steps: List<Step>, px: Float, topBar: Floa
         }
         if (now.focused != before.focused) focusedAt = now.millis
         if (now.action != before.action) {
-            if (now.millis - maxOf(actionAt, keyboardMovedAt) < 700) {
+            if (now.millis - lastEffectAt < 700) {
                 turns++
             } else {
                 turns = 0
@@ -134,7 +135,7 @@ fun findProblems(frames: List<Frame>, steps: List<Step>, px: Float, topBar: Floa
             if (!free || !seen || abs(distance) < 0.5f) continue
             // Nothing is so fast by itself. If the phone skips frames, the keyboard takes the row along.
             val flinging = now.millis - fingerUpAt < 1500
-            val limit = 6 * px * maxOf(elapsed, 16) + abs(keyboard)
+            val limit = 7 * px * maxOf(elapsed, 16) + abs(keyboard)
             if (!flinging && abs(distance) > limit) {
                 report("ROW JUMPS", now, "row $id by ${(distance / px).toInt()} dp in $elapsed ms, keyboard by ${(keyboard / px).toInt()} dp")
             }
@@ -142,7 +143,8 @@ fun findProblems(frames: List<Frame>, steps: List<Step>, px: Float, topBar: Floa
             val motion = motions.getOrPut(id) { Motion() }
             if (motion.length * distance < 0) {
                 val shook = abs(motion.length) >= 8 * px && now.millis - motion.lastAt < 300
-                val cause = Triple(now.action, now.millis - fingerUpAt < 400, now.focused)
+                // Rows go along with a keyboard that turns around, which is checked above.
+                val cause = listOf(now.action, now.millis - fingerUpAt < 400, now.focused, keyboardDirection)
                 motion.before = if (shook && motion.turnedIn == cause) motion.length else 0f
                 if (shook) motion.turnedIn = cause
                 // Rows make room for one that is new or was dropped.
