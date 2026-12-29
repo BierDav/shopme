@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colors of LaunchScreen.kt, from the wallpaper. -->
+<resources>
+    <color name="launch_background">@android:color/system_primary_light</color>
+    <color name="launch_ink">@android:color/system_on_primary_light</color>
+    <color name="launch_fold">@android:color/system_primary_dark</color>
+    <color name="launch_shade">@android:color/system_primary_container_light</color>
+</resources>

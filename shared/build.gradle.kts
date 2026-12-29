@@ -27,6 +27,8 @@ kotlin {
         compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 26
         androidResources.enable = true
+        withDeviceTestBuilder { sourceSetTreeName = "test" }
+            .configure { instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     }
     iosTarget(iosArm64(), "aarch64-apple-ios")
     iosTarget(iosSimulatorArm64(), "aarch64-apple-ios-sim")
@@ -43,6 +45,7 @@ kotlin {
             implementation(libs.compose.ui.tooling.preview)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.navigation3.ui)
+            implementation(libs.navigationevent.compose)
             implementation(libs.schmaeh.compose)
         }
         commonTest.dependencies { implementation(kotlin("test")) }
@@ -56,6 +59,17 @@ kotlin {
             implementation(libs.sentry.multiplatform)
         }
         jvmMain.dependencies { implementation(libs.ktor.client.okhttp) }
+        jvmTest.dependencies {
+            implementation(compose.desktop.currentOs)
+            implementation(libs.compose.ui.test)
+        }
+        named("androidDeviceTest") {
+            dependencies {
+                implementation(libs.androidx.activity.compose)
+                implementation(libs.androidx.test.core)
+                implementation(libs.androidx.test.runner)
+            }
+        }
     }
 }
 
@@ -104,5 +118,13 @@ fun iosTarget(target: KotlinNativeTarget, rustTarget: String) {
     target.binaries.framework {
         baseName = "KotlinModules"
         isStatic = true
+    }
+}
+
+// For KeyboardFuzz: ./gradlew :shared:jvmTest -Dfuzz.runs=5000
+tasks.withType<Test>().configureEach {
+    maxParallelForks = 4
+    for (name in listOf("fuzz.runs", "fuzz.seed")) {
+        providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
     }
 }

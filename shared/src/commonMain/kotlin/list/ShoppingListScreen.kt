@@ -3,6 +3,7 @@ package at.quickme.shopme.list
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,13 +25,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import at.quickme.shopme.AppSession
 import at.quickme.shopme.ShoppingList
-import at.quickme.shopme.resources.Res
-import at.quickme.shopme.resources.app_name
-import org.jetbrains.compose.resources.stringResource
+import at.quickme.shopme.Wordmark
 
 private val TopBarHeight = 48.dp
 
@@ -51,12 +48,8 @@ fun ShoppingListScreen(onDevices: () -> Unit) {
                     .padding(start = 20.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    stringResource(Res.string.app_name),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
+                Wordmark(height = 32.dp)
+                Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDevices) { DevicesIcon(MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }

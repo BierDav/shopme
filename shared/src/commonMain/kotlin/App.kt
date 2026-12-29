@@ -1,6 +1,16 @@
 package at.quickme.shopme
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.flow.drop
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -10,11 +20,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.stopScroll
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,8 +37,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,7 +64,6 @@ import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -63,9 +72,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -88,29 +96,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -140,12 +146,20 @@ fun App() {
     ShopmeTheme {
         Surface(Modifier.fillMaxSize()) {
             val platform = rememberPlatform()
-            Translated(platform.translations) { ShopmeNavigation(platform) }
+            Box(Modifier.graphicsLayer { alpha = Launch.contentAlpha }) {
+                Translated(platform.translations) { ShopmeNavigation(platform) }
+            }
+            LaunchScreen()
         }
     }
 }
 
+/** Between a row and the edges of the screen. */
+private val RowMargin = 8.dp
 private val SlotSize = 48.dp
+
+/** How tests find a row. */
+internal fun rowTag(id: Long) = "row $id"
 
 /** The keyboard hides on release once less than this fraction of it is still showing. */
 internal const val HideFraction = 0.5f
@@ -153,18 +167,32 @@ internal const val HideFraction = 0.5f
 internal const val FlickVelocity = 1500f
 private val RowShape = RoundedCornerShape(12.dp)
 
+/** A keyboard that is gone for as long as this was closed. */
+private const val HiddenMillis = 300L
+
+/** Even a slow phone has opened the keyboard by then. */
+private const val KeyboardMillis = 2500L
+
 /** Like Android's tap timeout: how long a touch must stay put before it shows a ripple. */
 private const val RippleDelayMillis = 100L
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ShoppingList(state: ShoppingListState, modifier: Modifier = Modifier, topBarHeight: Dp = 0.dp) {
+fun ShoppingList(
+    state: ShoppingListState,
+    modifier: Modifier = Modifier,
+    topBarHeight: Dp = 0.dp,
+    ime: WindowInsets = WindowInsets.ime,
+    hardwareKeyboard: Boolean = hasPhysicalKeyboard(),
+) {
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val ime = WindowInsets.ime
-    val physicalKeyboard by rememberUpdatedState(hasPhysicalKeyboard())
+    val physicalKeyboard by rememberUpdatedState(hardwareKeyboard)
+    // Android changes the insets, iOS makes new ones: nothing may start over because of that.
+    val currentIme by rememberUpdatedState(ime)
+    fun keyboardBottom() = currentIme.getBottom(density)
     val dragDrop = rememberDragDropState(
         listState = listState,
         canDropOn = { !state.isDraft(it as Long) },
@@ -180,47 +208,105 @@ fun ShoppingList(state: ShoppingListState, modifier: Modifier = Modifier, topBar
     var keyboardHeight by remember { mutableIntStateOf(0) }
 
 
-    // Space the keyboard takes at the bottom of the list. It grows in sync with the keyboard,
-    // but never shrinks while a finger is on the list: if the list is scrolled to its end, a
-    // shrinking margin would pull the content down under the finger. Once released, it eases out.
-    var fingerOnList by remember { mutableStateOf(false) }
-    val keyboardPad = remember { Animatable(0f) }
-    LaunchedEffect(ime, density) {
-        var held = false
-        snapshotFlow { ime.getBottom(density).toFloat() to fingerOnList }.collectLatest { (bottom, hold) ->
-            when {
-                bottom >= keyboardPad.value -> { held = false; keyboardPad.snapTo(bottom) }
-                hold -> held = true
-                held -> { keyboardPad.animateTo(bottom, spring(stiffness = Spring.StiffnessMediumLow)); held = false }
-                else -> keyboardPad.snapTo(bottom)
+    // Space the keyboard takes at the bottom of the list. While a finger is on the list it never
+    // shrinks: if the list is scrolled to its end, that would pull the content down under the
+    // finger. Once released, it eases out.
+    val heldPad = remember { Animatable(0f) }
+    fun keyboardPad() = maxOf(keyboardBottom().toFloat(), heldPad.value)
+
+    val insets = WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues()
+    // Only for the layout: every composition may write new ones, so reading them there would never end.
+    val currentInsets by rememberUpdatedState(insets)
+    // Room so the delete button never covers the last row; eased like everything else.
+    val fabRoom by animateDpAsState(if (state.hasSelection) 88.dp else 8.dp, label = "fabRoom")
+    val navigationBars by rememberUpdatedState(WindowInsets.navigationBars)
+    val topPad by rememberUpdatedState(insets.calculateTopPadding() + topBarHeight + 8.dp)
+    fun bottomPad(keyboard: Float) =
+        maxOf(navigationBars.getBottom(density).toFloat(), keyboard) + with(density) { fabRoom.toPx() }
+
+    val follower = remember(listState, density) {
+        KeyboardFollower(listState, top = { with(density) { topPad.toPx() } }, bottom = { bottomPad(keyboardBottom().toFloat()) })
+    }
+    LaunchedEffect(follower) { follower.run() }
+
+    // The list keeps a focused row that is out of view right above the others. From there it must not slide over
+    // them to its place.
+    var showingRow by remember { mutableStateOf(false) }
+
+    /** Scrolls to a row that is out of view, and might not even be composed. */
+    suspend fun showRow(id: Long) {
+        val index = state.rows.indexOfFirst { it.key == id }
+        if (index < 0 || listState.layoutInfo.visibleItemsInfo.any { it.index == index }) return
+        follower.key = null
+        // Rows below come in at the bottom, right above the keyboard.
+        val room = listState.layoutInfo.viewportSize.height - bottomPad(keyboardBottom().toFloat()) - with(density) { topPad.toPx() + 72.dp.toPx() }
+        val below = index > listState.firstVisibleItemIndex
+        showingRow = true
+        try {
+            listState.animateScrollToItem(index, if (below) -room.roundToInt().coerceAtLeast(0) else 0)
+        } finally {
+            showingRow = false
+        }
+    }
+
+    /** The row whose text field has focus. */
+    var focusedKey by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(focusedKey, follower) {
+        val entry = state.rows.firstOrNull { it.key == focusedKey }?.entry ?: return@LaunchedEffect
+        // Scrolled away and typing again: back to the row, unless a finger takes over.
+        snapshotFlow { entry.text.text.toString() }.drop(1).collect {
+            // Editing is about to move on to another row.
+            if (state.pendingFocusId != null) return@collect
+            val shown = launch {
+                listState.stopScroll()
+                showRow(entry.id)
+            }
+            shown.join()
+            if (!shown.isCancelled) follower.key = focusedKey
+        }
+    }
+
+    // Back ends editing, also in the moment before the keyboard is there to handle it.
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = focusedKey != null,
+        onBackCompleted = { focusManager.clearFocus() },
+    )
+
+    // Caret follows the soft keyboard: however it gets hidden (back gesture, its own button,
+    // dragged away), editing ends — unless typing happens on a hardware keyboard.
+    LaunchedEffect(Unit) {
+        var last = 0
+        // The row that the keyboard belonged to when it started to go.
+        var left: Long? = null
+        snapshotFlow { keyboardBottom() }.collectLatest { bottom ->
+            if (bottom > last) left = null else if (bottom < last && left == null) left = focusedKey
+            last = bottom
+            if (bottom == 0 && left != null) {
+                // Android reports no keyboard for a moment when one that was dragged is back in place.
+                // And if the user goes to another row, that one is waiting for the keyboard.
+                val moved = withTimeoutOrNull(HiddenMillis) { snapshotFlow { focusedKey }.first { it != left } }
+                if (moved == null && focusedKey == left && !physicalKeyboard) focusManager.clearFocus()
             }
         }
     }
 
-    // The row whose text field has focus, and whether the user has scrolled since it got it.
-    var focusedKey by remember { mutableStateOf<Long?>(null) }
-    var scrolledSinceFocus by remember { mutableStateOf(false) }
-    val rowRequesters = remember { mutableMapOf<Long, BringIntoViewRequester>() }
-
-    // Caret follows the soft keyboard: however it gets hidden (back gesture, its own button,
-    // dragged away), editing ends — unless typing happens on a hardware keyboard.
-    LaunchedEffect(ime, density) {
-        var wasVisible = false
-        snapshotFlow { ime.getBottom(density) > 0 }.collect { visible ->
-            if (wasVisible && !visible && !physicalKeyboard) focusManager.clearFocus()
-            wasVisible = visible
-        }
+    // Back can hide the keyboard before any of it was to be seen.
+    LaunchedEffect(focusedKey) {
+        if (focusedKey == null) return@LaunchedEffect
+        delay(KeyboardMillis)
+        if (keyboardBottom() == 0 && !physicalKeyboard) focusManager.clearFocus()
     }
 
-    // Scrolling ends editing. With the soft keyboard open the scroll drives the keyboard
-    // (see keyboardNestedScroll); pulled down by half it will hide on release, which is
-    // signalled with a haptic tick. Released before that, it springs back — keyboard and caret
-    // stay. Once it does hide, the watcher above ends editing.
-    LaunchedEffect(listState, ime, density) {
+    // Pulling the list down ends editing, scrolling further down does not. With the soft keyboard
+    // open the finger drives the keyboard (see keyboardNestedScroll); pulled down by half it will
+    // hide on release, which is signalled with a haptic tick. Released before that, it springs
+    // back — keyboard and caret stay. Once it does hide, the watcher above ends editing.
+    LaunchedEffect(listState) {
         var dragging = false
         var willHide = false
         launch {
-            snapshotFlow { ime.getBottom(density) }.collect { bottom ->
+            snapshotFlow { keyboardBottom() }.collect { bottom ->
                 if (!dragging) {
                     keyboardHeight = bottom
                     return@collect
@@ -239,16 +325,14 @@ fun ShoppingList(state: ShoppingListState, modifier: Modifier = Modifier, topBar
             when (interaction) {
                 is DragInteraction.Start -> {
                     dragging = true
-                    fingerOnList = true
-                    scrolledSinceFocus = true
+                    launch { heldPad.snapTo(keyboardBottom().toFloat()) }
                     willHide = false
-                    scrollingWithKeyboard = keyboardHeight > 0
-                    if (!scrollingWithKeyboard) focusManager.clearFocus()
+                    scrollingWithKeyboard = keyboardHeight > 0 && scrollDragsKeyboard
                 }
                 is DragInteraction.Stop, is DragInteraction.Cancel -> {
                     dragging = false
-                    fingerOnList = false
                     scrollingWithKeyboard = false
+                    launch { heldPad.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
                 }
             }
         }
@@ -257,118 +341,101 @@ fun ShoppingList(state: ShoppingListState, modifier: Modifier = Modifier, topBar
     // A row that should receive focus might be scrolled out (e.g. hidden by the keyboard and
     // therefore not composed). Bring it in first; the row requests focus once it's composed.
     LaunchedEffect(state.pendingFocusId) {
-        val id = state.pendingFocusId ?: return@LaunchedEffect
-        val index = state.rows.indexOfFirst { it.key == id }
-        if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
-            listState.animateScrollToItem(index)
-        }
-    }
-
-    // A text field only scrolls its caret line into view. Show the whole row card (including the
-    // gap below it) instead — on focus and while the keyboard opens and shrinks the viewport.
-    // Once the user scrolls on their own, leave the scroll position alone.
-    LaunchedEffect(focusedKey, ime, density) {
-        val key = focusedKey ?: return@LaunchedEffect
-        scrolledSinceFocus = false
-        snapshotFlow { keyboardPad.value }.collect {
-            if (!scrolledSinceFocus) launch { rowRequesters[key]?.bringIntoView() }
-        }
+        showRow(state.pendingFocusId ?: return@LaunchedEffect)
     }
 
     // The list always fills the screen; the keyboard is a bottom content margin (keyboardPad),
     // so rows stay visible behind a retracting keyboard and the viewport never resizes.
     Box(modifier.fillMaxSize()) {
-        val insets = WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues()
-        val layoutDirection = LocalLayoutDirection.current
-        // Room so the delete button never covers the last row; eased like everything else.
-        val fabRoom by animateDpAsState(if (state.hasSelection) 88.dp else 8.dp, label = "fabRoom")
-        val navBottom = WindowInsets.navigationBars.getBottom(density).toFloat()
-        val topPad = insets.calculateTopPadding() + topBarHeight + 8.dp
-        val bottomPad = with(density) { maxOf(navBottom, keyboardPad.value).toDp() } + fabRoom
-        val topPx by rememberUpdatedState(with(density) { topPad.toPx() })
-        val navAndFabPx by rememberUpdatedState(navBottom to with(density) { fabRoom.toPx() })
-        // Content padding counts as "visible" for bring-into-view; it shouldn't, since the
-        // keyboard (or the status bar) covers it. The keyboard part is read live: requests are
-        // made (and their animation re-targeted) every frame while the keyboard moves, before
-        // the list has recomposed with the new padding.
+        // Read during the layout, so that the end of the list moves in the same frame as the keyboard.
+        val contentPadding = remember(density) {
+            object : PaddingValues {
+                override fun calculateLeftPadding(layoutDirection: LayoutDirection) = currentInsets.calculateLeftPadding(layoutDirection)
+                override fun calculateRightPadding(layoutDirection: LayoutDirection) = currentInsets.calculateRightPadding(layoutDirection)
+                override fun calculateTopPadding() = topPad
+                override fun calculateBottomPadding() = with(density) { bottomPad(keyboardPad()).toDp() }
+            }
+        }
+        // Where the finger can't drag the keyboard: none is open yet, or the platform has no way.
+        val endEditing = remember(density, follower) {
+            object : NestedScrollConnection {
+                private var pulled = 0f
+
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    // Whoever scrolls, by finger or by wheel, may leave the row behind.
+                    follower.key = null
+                    pulled = (pulled + available.y).coerceAtLeast(0f)
+                    val dragged = scrollDragsKeyboard && keyboardBottom() > 0
+                    if (!dragged && pulled > with(density) { 16.dp.toPx() }) focusManager.clearFocus()
+                    return Offset.Zero
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    pulled = 0f
+                    return Velocity.Zero
+                }
+            }
+        }
+        // The follower alone decides where to scroll: two of them would pull against each other.
         val bringSpec = remember {
             object : BringIntoViewSpec {
-                override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                    val leading = offset - topPx
-                    val (nav, fab) = navAndFabPx
-                    val bottomPx = maxOf(nav, keyboardPad.value) + fab
-                    val trailing = offset + size - (containerSize - bottomPx)
-                    return when {
-                        leading >= 0 && trailing <= 0 -> 0f
-                        leading < 0 && trailing > 0 -> 0f
-                        abs(leading) < abs(trailing) -> leading
-                        else -> trailing
-                    }
-                }
+                override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f
             }
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides bringSpec) {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(
-                    start = insets.calculateStartPadding(layoutDirection),
-                    end = insets.calculateEndPadding(layoutDirection),
-                    top = topPad,
-                    bottom = bottomPad,
-                ),
-                modifier = Modifier
+                contentPadding = contentPadding,
+                modifier = with(follower) { Modifier.follow() }
                     .fillMaxSize()
-                        .keyboardNestedScroll()
-                    // Mouse wheel / trackpad scrolling ends editing, too.
+                    .keyboardNestedScroll()
+                    .nestedScroll(endEditing)
+                    // Tapping empty space below the list ends editing. Not `clickable`: for that, a
+                    // drag which the list has no use for is a click as well.
                     .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.type == PointerEventType.Scroll) focusManager.clearFocus()
-                            }
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                            if ((up.position - down.position).getDistance() < viewConfiguration.touchSlop) focusManager.clearFocus()
                         }
-                    }
-                    // Tapping empty space below the list ends editing.
-                    .clickable(remember { MutableInteractionSource() }, indication = null) {
-                        focusManager.clearFocus()
                     },
             ) {
                 items(state.rows, key = { it.key }) { row ->
                     val dragging = row.key == dragDrop.draggingKey
                     val settling = row.key == dragDrop.settlingKey
                     val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "lift")
-                    val requester = remember { BringIntoViewRequester() }
-                    DisposableEffect(row.key) {
-                        rowRequesters[row.key] = requester
-                        onDispose { if (rowRequesters[row.key] === requester) rowRequesters.remove(row.key) }
-                    }
                     val background by animateColorAsState(
                         if (dragging) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
                         label = "liftColor",
                     )
                     Box(
                         Modifier
+                            .testTag(rowTag(row.key))
                             .zIndex(if (dragging || settling || elevation > 0.dp) 1f else 0f)
                             .then(
                                 when {
                                     dragging -> Modifier.offset { IntOffset(0, dragDrop.draggingOffset.roundToInt()) }
                                     settling -> Modifier.offset { IntOffset(0, dragDrop.settlingOffset.value.roundToInt()) }
+                                    showingRow -> Modifier.animateItem(placementSpec = null)
                                     else -> Modifier.animateItem()
                                 },
                             )
-                            .bringIntoViewRequester(requester)
                             // Spacing between groups lives below each group's "new item" row.
-                            .padding(
-                                start = 8.dp,
-                                end = 8.dp,
-                                bottom = if (row.draft && row.entry is Item) 16.dp else 0.dp,
-                            )
-                            .shadow(elevation, RowShape)
-                            .clip(RowShape)
-                            .background(background),
+                            .padding(bottom = if (row.draft && row.entry is Item) 16.dp else 0.dp),
                     ) {
+                        // The card that a dragged row becomes.
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .padding(horizontal = RowMargin)
+                                .shadow(elevation, RowShape)
+                                .clip(RowShape)
+                                .background(background),
+                        )
                         EntryRow(row.entry, row.draft, state, dragDrop, focusManager) { focused ->
                             if (focused) focusedKey = row.key else if (focusedKey == row.key) focusedKey = null
+                            follower.key = focusedKey
                         }
                     }
                 }
@@ -429,10 +496,7 @@ fun ShoppingList(state: ShoppingListState, modifier: Modifier = Modifier, topBar
 private fun itemStyle() = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
 
 @Composable
-private fun groupStyle() = MaterialTheme.typography.titleLarge.copy(
-    fontWeight = FontWeight.SemiBold,
-    color = MaterialTheme.colorScheme.primary,
-)
+private fun groupStyle() = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.primary)
 
 /**
  * One row for every kind of entry, including drafts. Keeping a single structure matters: when a
@@ -440,6 +504,7 @@ private fun groupStyle() = MaterialTheme.typography.titleLarge.copy(
  * session survive and the keyboard does not flicker.
  *
  * Layout: [checkbox] [text … rest] [drag handle]
+ *  - checkbox: toggle, everywhere from the edge of the screen to the text
  *  - text (+8dp): edit inline
  *  - everything else: tap = toggle (item) / jump to "new item" (group), long-press = reorder
  *  - handle: drag immediately
@@ -509,6 +574,8 @@ private fun EntryRow(
             Spacer(
                 Modifier
                     .matchParentSize()
+                    .padding(horizontal = RowMargin)
+                    .clip(RowShape)
                     .indication(interaction, ripple())
                     .pointerInput(entry.id) {
                         detectTapGestures(
@@ -563,22 +630,34 @@ private fun EntryRow(
             )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.size(SlotSize), contentAlignment = Alignment.Center) {
-                when {
-                    draft -> Box(
-                        Modifier
-                            .size(SlotSize)
-                            .clickable(remember { MutableInteractionSource() }, indication = null) {
-                                runCatching { focusRequester.requestFocus() }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) { PlusIcon(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) }
-                    isGroup -> TriStateCheckbox(checkState, onClick = toggle)
-                    else -> Checkbox(entry.checked, onCheckedChange = { toggle() })
-                }
+        // As high as the row and up to the edge of the screen, so that no tap misses the checkbox.
+        Box(Modifier.matchParentSize()) {
+            val press = remember { MutableInteractionSource() }
+            Box(
+                Modifier
+                    .width(RowMargin + SlotSize)
+                    .fillMaxHeight()
+                    .then(
+                        if (draft) {
+                            // A click must not take the focus away from the text for a moment.
+                            Modifier.focusProperties { canFocus = false }.clickable(press, indication = null) { runCatching { focusRequester.requestFocus() } }
+                        } else {
+                            Modifier.triStateToggleable(checkState, press, indication = null, role = Role.Checkbox, onClick = toggle)
+                        },
+                    )
+                    .padding(start = RowMargin)
+                    .wrapContentHeight()
+                    .size(SlotSize)
+                    .indication(press, ripple(bounded = false, radius = 20.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (draft) PlusIcon(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                else TriStateCheckbox(checkState, onClick = null)
             }
+        }
 
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = RowMargin)) {
+            Spacer(Modifier.size(SlotSize))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 InlineTextField(
                     state = entry.text,
