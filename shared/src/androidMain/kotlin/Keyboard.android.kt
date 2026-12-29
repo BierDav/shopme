@@ -10,7 +10,13 @@ import android.view.animation.LinearInterpolator
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,6 +31,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Velocity
 import androidx.core.graphics.Insets
@@ -36,7 +43,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 actual fun Modifier.keyboardNestedScroll(): Modifier = composed {
@@ -62,20 +68,29 @@ actual fun Modifier.keyboardNestedScroll(): Modifier = composed {
         .nestedScroll(connection)
 }
 
+actual val scrollDragsKeyboard = true
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-actual fun hasPhysicalKeyboard(): Boolean =
-    LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+actual fun hasPhysicalKeyboard(): Boolean {
+    // A keyboard that floats over the app takes no space.
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val takesNoSpace by remember(ime, density) { derivedStateOf { ime.getBottom(density) == 0 } }
+    return LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO ||
+        WindowInsets.isImeVisible && takesNoSpace
+}
 
 /**
- * Lets any scroll gesture drag the soft keyboard down by the distance the finger travelled — in
- * either direction — *without* consuming any of the scroll, so the list moves exactly as it would
- * without a keyboard. (Compose's `imeNestedScroll` eats the scroll while it moves the keyboard.)
- * Moving back towards where the gesture started brings the keyboard back up. Travel is measured
+ * Lets a finger that pulls the list down drag the soft keyboard down by the same distance, *without*
+ * consuming any of the scroll, so the list moves exactly as it would without a keyboard. (Compose's
+ * `imeNestedScroll` eats the scroll while it moves the keyboard.) Moving back up brings the keyboard
+ * back, and scrolling further down the list leaves it open. Travel is measured
  * from the pointer, so the keyboard keeps following while an overscroll stretch relaxes (which
  * eats the scroll deltas); only after that does the list start scrolling again.
  *
  * On release the keyboard settles: hidden once less than [HideFraction] of it is showing, shown
- * otherwise. A clear flick away from the start hides it; one back towards the start keeps it.
+ * otherwise. A clear flick down hides it; one up keeps it.
  */
 private class KeyboardDragConnection(
     private val view: View,
@@ -88,17 +103,13 @@ private class KeyboardDragConnection(
     private var settleJob: Job? = null
 
     private var gestureActive = false
-    /** Net finger travel of the current gesture (+ = down). */
-    private var travel = 0f
-    /** Latest pointer y and the y the current gesture's travel is measured from. */
+    /** Latest pointer y, and the highest one of the current gesture: from there the keyboard is dragged. */
     private var pointerY = 0f
     private var anchorY = 0f
 
     fun onPointer(y: Float) {
         pointerY = y
-        if (!gestureActive) return
-        travel = y - anchorY
-        controller?.let(::update)
+        if (gestureActive) controller?.let(::update)
     }
     /** Keyboard inset when the gesture started (null: not known yet, take it from the controller). */
     private var startInset: Float? = null
@@ -115,11 +126,10 @@ private class KeyboardDragConnection(
             settleJob?.cancel()
             // The scroll begins after the touch slop: measure from there, not from the touch down.
             anchorY = pointerY - available.y
-            travel = available.y
             startInset = controller?.let { current }
         }
         val c = controller
-        if (c != null) update(c) else if (!requested) start()
+        if (c != null) update(c) else if (pointerY > anchorY) { if (!requested) start() } else anchorY = pointerY
         return Offset.Zero // never consume: the list scrolls 1:1 with the finger
     }
 
@@ -161,8 +171,13 @@ private class KeyboardDragConnection(
         if (!c.isReady) return
         val hidden = c.hiddenStateInsets.bottom.toFloat()
         val shown = c.shownStateInsets.bottom.toFloat()
-        val from = startInset ?: current
-        current = (from - abs(travel)).coerceIn(hidden, shown)
+        var from = startInset ?: current
+        if (pointerY < anchorY) {
+            from = (from + anchorY - pointerY).coerceAtMost(shown)
+            startInset = from
+            anchorY = pointerY
+        }
+        current = (from - (pointerY - anchorY)).coerceIn(hidden, shown)
         apply(c, hidden, shown)
     }
 
@@ -175,11 +190,9 @@ private class KeyboardDragConnection(
         if (!c.isReady) return
         val hidden = c.hiddenStateInsets.bottom.toFloat()
         val shown = c.shownStateInsets.bottom.toFloat()
-        // Velocity measured as "away from where the gesture started".
-        val away = if (travel >= 0) velocity else -velocity
         val show = when {
-            away > FlickVelocity -> false
-            away < -FlickVelocity -> true
+            velocity > FlickVelocity -> false
+            velocity < -FlickVelocity -> true
             else -> current >= hidden + (shown - hidden) * HideFraction
         }
         settleJob?.cancel()
@@ -187,7 +200,7 @@ private class KeyboardDragConnection(
             animate(
                 initialValue = current,
                 targetValue = if (show) shown else hidden,
-                initialVelocity = -away, // the inset shrinks as the finger moves away
+                initialVelocity = -velocity, // the inset shrinks as the finger moves down
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
             ) { value, _ ->
                 current = value

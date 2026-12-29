@@ -1,7 +1,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-white.svg">
-    <img src="assets/logo/logo-full.svg" alt="Shopme" height="72">
+    <img src="assets/logo/logo-wordmark.svg" alt="Shopme" height="72">
   </picture>
 </h1>
 
@@ -53,6 +53,15 @@ A debug build runs any code that its computer sends. Release builds don't contai
 ```sh
 ./gradlew :shared:jvmTest
 cargo test --manifest-path rust/shopme-store/Cargo.toml --lib
+```
+
+`KeyboardFuzz` is one of these tests. It uses the list like an impatient person, with a simulated keyboard, and fails if
+a row jumps, shakes or hides, or if the keyboard blinks. `-Dfuzz.runs=5000` makes it more thorough, and
+`-Dfuzz.seed=7` repeats run 7 and prints its frames. This does the same with the real keyboard (Gboard) of a connected
+Android device or an emulator:
+
+```sh
+./gradlew :shared:connectedAndroidDeviceTest
 ```
 
 Linking two devices over the real network, in two processes:
@@ -172,6 +181,9 @@ cargo run --release --example link_smoke -- second /tmp/smoke
 
 ## License
 
-Shopme is licensed under the [Apache License 2.0](./LICENSE). Its dependencies have licenses of their own. In
+Shopme is licensed under the [Apache License 2.0](./LICENSE). Its dependencies have licenses of their own. The font
+[Google Sans Flex](https://github.com/google/fonts/tree/main/ofl/googlesansflex) is under the
+[SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/googlesansflex/OFL.txt); the app has a copy
+that is reduced to upright Latin letters in the weights 400 to 700. In
 particular, [rocky](https://github.com/BierDav/rocky) is under the PolyForm Noncommercial License 1.0.0, which also
 applies to it inside a built app.

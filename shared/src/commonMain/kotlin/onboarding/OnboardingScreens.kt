@@ -1,11 +1,8 @@
 package at.quickme.shopme.onboarding
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -17,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import at.quickme.shopme.AppSession
@@ -56,10 +52,10 @@ import at.quickme.shopme.resources.welcome_phrase
 import at.quickme.shopme.resources.welcome_title
 import io.github.bierdav.schmaeh.compose.schmaehString
 
+/** Shows nothing: [at.quickme.shopme.LaunchScreen] is in front of it. */
 @Composable
 fun StartingScreen(platform: Platform, onStarted: (Installation) -> Unit) {
     LaunchedEffect(Unit) { onStarted(AppSession.start(platform.dataDirectory)) }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
 /** First launch: create a new list with a new passkey, or join the list of another device. */
@@ -73,6 +69,7 @@ fun WelcomeScreen(platform: Platform, onCreated: (showPhrase: Boolean) -> Unit, 
     OnboardingLayout(
         title = schmaehString(Res.string.welcome_title),
         subtitle = if (passkeys != null) schmaehString(Res.string.welcome_passkey) else schmaehString(Res.string.welcome_phrase),
+        wordmark = true,
     ) {
         if (busy) {
             Busy(if (passkeys != null) schmaehString(Res.string.creating_passkey) else schmaehString(Res.string.creating_list))

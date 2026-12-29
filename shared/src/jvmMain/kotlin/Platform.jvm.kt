@@ -28,3 +28,5 @@ private fun defaultDataRoot(): File {
         else -> File(System.getenv("XDG_DATA_HOME") ?: "$home/.local/share", "shopme")
     }
 }
+
+actual fun reduceMotion() = false

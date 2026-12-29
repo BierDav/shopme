@@ -10,7 +10,12 @@ struct ComposeView: UIViewControllerRepresentable {
 
 struct ContentView: View {
     var body: some View {
-        ComposeView().ignoresSafeArea()
+        ZStack {
+            // Until the first frame of Compose, which goes on from here.
+            Color("LaunchBackground")
+            Image(decorative: "LaunchMark")
+            ComposeView()
+        }.ignoresSafeArea()
     }
 }
 

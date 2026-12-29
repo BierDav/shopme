@@ -1,5 +1,8 @@
 package at.quickme.shopme.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation3.runtime.NavBackStack
@@ -72,7 +75,8 @@ fun ShopmeNavigation(platform: Platform) {
         // The search for the other devices has its own way out, which stops it.
         onBack = { if (backStack.size > 1 && !AppSession.linking) backStack.removeAt(backStack.lastIndex) },
         entryProvider = entryProvider {
-            entry<Route.Starting> {
+            // The launch screen opens up whatever comes next, so that must not move in as well.
+            entry<Route.Starting>(metadata = NavDisplay.transitionSpec { EnterTransition.None togetherWith ExitTransition.None }) {
                 StartingScreen(platform) { installation ->
                     backStack.resetTo(
                         when (installation) {

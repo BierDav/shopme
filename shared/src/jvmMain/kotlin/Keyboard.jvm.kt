@@ -5,5 +5,7 @@ import androidx.compose.ui.Modifier
 
 actual fun Modifier.keyboardNestedScroll(): Modifier = this
 
+actual val scrollDragsKeyboard = false
+
 @Composable
 actual fun hasPhysicalKeyboard(): Boolean = true
