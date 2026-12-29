@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -204,6 +205,12 @@ internal class Person(
                 drag(368f, it.top + 24, action.distance * (now.keyboardTop - TOP_BAR), 400, 100, 0f, holdFirst = 64)
             }
         }
+    }
+
+    /** Faster than [Action.Scroll], which takes a frame for every step. */
+    fun flick(distance: Float) {
+        root.performTouchInput { swipe(Offset(220f, 420f), Offset(220f, 420f + distance), durationMillis = 40) }
+        frame()
     }
 
     fun turnWheel(pixels: Float) {

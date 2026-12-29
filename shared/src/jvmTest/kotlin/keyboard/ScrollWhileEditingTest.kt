@@ -33,6 +33,15 @@ class ScrollWhileEditingTest {
     }
 
     @Test
+    fun typingStopsAListThatStillRolls() = editing(row = 7) { row ->
+        flick(-250f)
+        assertTrue(inView(row), "The row should not be gone yet")
+        perform(Action.Type(1))
+        pause(1500)
+        assertTrue(inView(row), "The list should not roll on")
+    }
+
+    @Test
     fun pullingTheListDownHidesTheKeyboard() = editing {
         perform(Action.Scroll(distance = 0.5f, millis = 400, holdMillis = 0, andBack = 0f))
         pause(1500)
@@ -49,8 +58,8 @@ class ScrollWhileEditingTest {
 
     private fun inView(row: Long) = now.rows[row]?.let { it.top >= 47 && it.bottom <= now.keyboardTop + 1 } == true
 
-    /** With the first item of a long list open. */
-    private fun editing(block: Person.(row: Long) -> Unit) = runSkikoComposeUiTest(Size(400f, 800f), Density(1f)) {
+    /** With an item of a long list open. */
+    private fun editing(row: Int = 1, block: Person.(row: Long) -> Unit) = runSkikoComposeUiTest(Size(400f, 800f), Density(1f)) {
         val list = ShoppingListState().apply {
             merge(
                 List(40) { EntryRecord(it + 1L, if (it == 0) EntryRecord.GROUP else EntryRecord.ITEM, "Entry $it", "a${it + 1000}n") },
@@ -59,7 +68,7 @@ class ScrollWhileEditingTest {
         }
         val person = Person(this, list, emptyList(), SimulatedKeyboard(Random(1)), frames, newInsets = false)
         person.open()
-        person.perform(Action.TapText(1))
+        person.perform(Action.TapText(row))
         person.pause(1000)
         assertTrue(now.keyboardOpen)
         person.block(assertNotNull(now.focused))

@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -254,7 +255,12 @@ fun ShoppingList(
         val entry = state.rows.firstOrNull { it.key == focusedKey }?.entry ?: return@LaunchedEffect
         // Scrolled away and typing again: back to the row, unless a finger takes over.
         snapshotFlow { entry.text.text.toString() }.drop(1).collect {
-            val shown = launch { showRow(entry.id) }
+            // Editing is about to move on to another row.
+            if (state.pendingFocusId != null) return@collect
+            val shown = launch {
+                listState.stopScroll()
+                showRow(entry.id)
+            }
             shown.join()
             if (!shown.isCancelled) follower.key = focusedKey
         }
