@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import at.quickme.shopme.passkey.Passkeys
 import at.quickme.shopme.storage.Installation
+import at.quickme.shopme.storage.LinkResult
 import at.quickme.shopme.storage.RockyStore
 import at.quickme.shopme.storage.RowIds
 import at.quickme.shopme.storage.ShoppingListSync
@@ -14,9 +15,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import io.github.bierdav.schmaeh.SchmaehStorage
 
 /** What the platform provides: where the database lives, and passkeys where there are any. */
 class Platform(
@@ -24,6 +27,8 @@ class Platform(
     val dataDirectory: String,
     /** `null` where the platform has no passkey API (desktop): the recovery phrase stands in. */
     val passkeys: Passkeys?,
+    /** Keeps the downloaded translations. */
+    val translations: SchmaehStorage,
 )
 
 @Composable
@@ -46,11 +51,14 @@ object AppSession {
     var list by mutableStateOf(ShoppingListState())
         private set
 
-    /**
-     * The root secret between the two sign-in steps (passkey, then reaching the other device).
-     * In memory only, and cleared once the link started.
-     */
-    var signInSecret: ByteArray? = null
+    /** Whether [link] is looking for the other devices. */
+    var linking by mutableStateOf(false)
+        private set
+    private var cancelled = false
+
+    /** Why [link] can't look for them right now, such as without internet. */
+    var linkProblem by mutableStateOf<String?>(null)
+        private set
 
     /** A recovery phrase to show once (desktop creation, or revealed with the passkey). */
     var revealedPhrase by mutableStateOf<String?>(null)
@@ -71,6 +79,39 @@ object AppSession {
         installation = result
         if (result == Installation.Ready) startSync()
         return result
+    }
+
+    /**
+     * Fetches the list of [secret]'s passkey from another device, as soon as one is open. False if
+     * [cancelLink] stopped it. It goes on while Android recreates the activity.
+     */
+    suspend fun link(secret: ByteArray): Boolean {
+        linking = true
+        cancelled = false
+        return scope.async {
+            try {
+                while (!cancelled) {
+                    when (val result = store().link(secret)) {
+                        LinkResult.Linked -> {
+                            ready()
+                            return@async true
+                        }
+                        is LinkResult.NobodyThere -> linkProblem = result.problem
+                    }
+                    if (!cancelled) delay(1_000)
+                }
+                false
+            } finally {
+                linking = false
+                linkProblem = null
+            }
+        }.await()
+    }
+
+    /** [linking] stays true until the search has ended, so that nothing else uses the directory before. */
+    suspend fun cancelLink() {
+        cancelled = true
+        store().cancelLink()
     }
 
     /** The database was created or linked on this device. */

@@ -12,7 +12,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
-import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -28,18 +27,15 @@ class StoreException(message: String) : Exception(message)
 sealed interface Installation {
     data object Ready : Installation
     data object Empty : Installation
-    /** Unopenable, such as a link the app was closed during. Only a reset helps. */
+    /** Unopenable, such as a database of an older rocky. Only a reset helps. */
     data class Broken(val error: String) : Installation
 }
 
-sealed interface LinkProgress {
-    data object Linked : LinkProgress
-    /** Both devices must show [code]; the other one confirms it. */
-    data class AwaitingConfirmation(val code: String) : LinkProgress
+sealed interface LinkResult {
+    data object Linked : LinkResult
+    /** No device with the list is open now. [problem] says why they could not be looked up, if so. */
+    data class NobodyThere(val problem: String?) : LinkResult
 }
-
-/** A same-identity device asking an installed node to link it. */
-data class LinkRequest(val node: String, val code: String, val confirmed: Boolean)
 
 /** The id rocky gave a row, in hex. SQL parameters and results carry it as a blob. */
 @JvmInline
@@ -59,7 +55,7 @@ data class QueryResult(val columns: List<String>, val rows: List<List<JsonElemen
  *
  * The passkey's PRF output (32 bytes) is the database's root secret; rocky derives the owner
  * identity from it and never stores either. A first device creates the database with it; every
- * other device links into the same identity with it, after both devices confirm a code.
+ * other device finds the first one and links into the same identity with nothing but it.
  */
 class RockyStore(private val directory: String) {
     suspend fun init(): Installation {
@@ -76,47 +72,24 @@ class RockyStore(private val directory: String) {
         call("create") { put("secret", secret.toHex()) }
     }
 
-    /** Asks the device behind [contact] to link this one into [secret]'s identity. */
-    suspend fun linkStart(secret: ByteArray, contact: String): LinkProgress {
-        val result = call("linkStart") {
-            put("secret", secret.toHex())
-            put("contact", contact.trim())
-        }.jsonObject
-        return when (result.text("state")) {
-            "ready" -> LinkProgress.Linked
-            else -> LinkProgress.AwaitingConfirmation(result.text("code"))
-        }
+    /**
+     * Looks once for the other devices of [secret]'s identity and links through the first that
+     * answers.
+     */
+    suspend fun link(secret: ByteArray): LinkResult {
+        val result = call("link") { put("secret", secret.toHex()) }.jsonObject
+        return if (result.text("state") == "ready") LinkResult.Linked
+        else LinkResult.NobodyThere(result.text("problem").ifEmpty { null })
     }
 
-    /** Completes the link; fails until the other device confirmed [code]. */
-    suspend fun linkConfirm(code: String) {
-        call("linkConfirm") { put("code", code) }
-    }
-
-    /** Abandons a link and clears what it left in the data directory. */
-    suspend fun linkCancel() {
+    /** Makes a [link] in progress return. */
+    suspend fun cancelLink() {
         call("linkCancel")
     }
 
     /** Deletes this device's copy of the database. */
     suspend fun reset() {
         call("reset")
-    }
-
-    /** This node's signed contact URI, which a new device needs to link. */
-    suspend fun contact(): String = call("contact").jsonPrimitive.content
-
-    suspend fun linkRequests(): List<LinkRequest> = call("linkRequests").jsonArray.map {
-        val request = it.jsonObject
-        LinkRequest(request.text("node"), request.text("code"), request["confirmed"]!!.jsonPrimitive.boolean)
-    }
-
-    /** Confirms the code the new device shows, which releases the identity's data to it. */
-    suspend fun approveLink(node: String, code: String) {
-        call("approveLink") {
-            put("node", node)
-            put("code", code)
-        }
     }
 
     /** The 24-word recovery phrase of a root secret. */

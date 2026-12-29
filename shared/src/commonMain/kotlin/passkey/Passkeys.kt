@@ -2,12 +2,15 @@ package at.quickme.shopme.passkey
 
 import kotlin.io.encoding.Base64
 import kotlin.random.Random
+import at.quickme.shopme.resources.Res
+import at.quickme.shopme.resources.passkey_unsupported
+import org.jetbrains.compose.resources.StringResource
 
 /**
  * The platform passkey provider, used for one thing: the WebAuthn PRF extension. Evaluated with
  * [PasskeyConfig.PRF_SALT], a passkey yields the same 32 secret bytes on every device it syncs
  * to; that is the database's root secret. Nothing else about the passkey (its signature,
- * credential id, server-side verification) matters to shopme.
+ * credential id, server-side verification) matters to Shopme.
  */
 interface Passkeys {
     /** Creates a new passkey and returns its PRF output. */
@@ -17,7 +20,9 @@ interface Passkeys {
     suspend fun authenticate(): ByteArray
 }
 
-class PasskeyException(message: String, val cancelled: Boolean = false) : Exception(message)
+/** [text] is what the user reads, [message] what the platform says if there is nothing better. */
+class PasskeyException(message: String, val text: StringResource? = null, val cancelled: Boolean = false) :
+    Exception(message)
 
 object PasskeyConfig {
     /**
@@ -42,11 +47,7 @@ internal fun randomChallenge(): ByteArray = Random.nextBytes(32)
 
 internal fun checkSecret(bytes: ByteArray?): ByteArray {
     if (bytes == null) {
-        throw PasskeyException(
-            "This passkey provider doesn't support the PRF extension, which shopme needs to " +
-                "derive your database key. Use iCloud Keychain, Google Password Manager or another " +
-                "provider with PRF support.",
-        )
+        throw PasskeyException("The passkey provider has no PRF extension", Res.string.passkey_unsupported)
     }
     if (bytes.size != PasskeyConfig.SECRET_BYTES) throw PasskeyException("Unexpected PRF output (${bytes.size} bytes)")
     return bytes

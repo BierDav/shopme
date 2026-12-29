@@ -27,6 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import at.quickme.shopme.passkey.PasskeyException
+import at.quickme.shopme.resources.Res
+import at.quickme.shopme.resources.back
+import io.github.bierdav.schmaeh.compose.schmaehString
 
 /** A centered, scrollable column for onboarding and settings screens. */
 @Composable
@@ -52,7 +56,7 @@ internal fun OnboardingLayout(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (onBack != null) {
-                TextButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) { Text("‹ Back") }
+                TextButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) { Text("‹ " + schmaehString(Res.string.back)) }
             } else {
                 Spacer(Modifier.height(32.dp))
             }
@@ -63,6 +67,14 @@ internal fun OnboardingLayout(
             content()
         }
     }
+}
+
+/** Says what went wrong. A cancelled passkey prompt says nothing. */
+@Composable
+internal fun ErrorText(error: Throwable?) {
+    val passkey = error as? PasskeyException
+    if (passkey?.cancelled == true) return
+    ErrorText(passkey?.text?.let { schmaehString(it) } ?: error?.let { it.message ?: it.toString() })
 }
 
 @Composable
@@ -81,10 +93,4 @@ internal fun Busy(label: String) {
         CircularProgressIndicator(Modifier.size(32.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
     }
-}
-
-/** A user-facing message for a failure; cancelled passkey prompts say nothing. */
-internal fun Throwable.userMessage(): String? = when {
-    this is at.quickme.shopme.passkey.PasskeyException && cancelled -> null
-    else -> message ?: toString()
 }

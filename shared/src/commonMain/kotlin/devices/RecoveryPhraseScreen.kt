@@ -15,24 +15,30 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import at.quickme.shopme.AppSession
 import at.quickme.shopme.onboarding.OnboardingLayout
+import at.quickme.shopme.hiddenInReplays
+import at.quickme.shopme.resources.Res
+import at.quickme.shopme.resources.back
+import at.quickme.shopme.resources.phrase_done
+import at.quickme.shopme.resources.phrase_empty
+import at.quickme.shopme.resources.phrase_text
+import at.quickme.shopme.resources.phrase_title
+import io.github.bierdav.schmaeh.compose.schmaehString
 
 /** Shows [AppSession.revealedPhrase] once. */
 @Composable
 fun RecoveryPhraseScreen(onDone: () -> Unit) {
     val words = AppSession.revealedPhrase?.split(" ").orEmpty()
     OnboardingLayout(
-        title = "Your recovery phrase",
-        subtitle = "Write these 24 words down and keep them safe. They unlock your list on a new " +
-            "device. Anyone who has them can read your list, and shopme can't show them again " +
-            "without your passkey.",
+        title = schmaehString(Res.string.phrase_title),
+        subtitle = schmaehString(Res.string.phrase_text),
     ) {
         if (words.isEmpty()) {
-            Text("Nothing to show.", style = MaterialTheme.typography.bodyMedium)
+            Text(schmaehString(Res.string.phrase_empty), style = MaterialTheme.typography.bodyMedium)
         } else {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().hiddenInReplays(),
             ) {
                 androidx.compose.foundation.layout.Column(
                     Modifier.padding(16.dp),
@@ -50,7 +56,7 @@ fun RecoveryPhraseScreen(onDone: () -> Unit) {
             }
         }
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
-            Text(if (words.isEmpty()) "Back" else "I wrote it down")
+            Text(if (words.isEmpty()) schmaehString(Res.string.back) else schmaehString(Res.string.phrase_done))
         }
     }
 }

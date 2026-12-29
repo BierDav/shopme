@@ -7,9 +7,18 @@ plugins {
     alias(libs.plugins.compose)
     alias(libs.plugins.android.library)
     alias(libs.plugins.overdub)
+    alias(libs.plugins.schmaeh)
 }
 
 overdub { release = "1.0" } // the version in the stores
+
+compose.resources { packageOfResClass = "at.quickme.shopme.resources" }
+
+schmaeh {
+    baseUrl = "https://schmaeh.quickme.at"
+    project = "shopme"
+    packageName = "at.quickme.shopme.i18n"
+}
 
 kotlin {
     jvm()
@@ -17,6 +26,7 @@ kotlin {
         namespace = "at.quickme.shopme.shared"
         compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 26
+        androidResources.enable = true
     }
     iosTarget(iosArm64(), "aarch64-apple-ios")
     iosTarget(iosSimulatorArm64(), "aarch64-apple-ios-sim")
@@ -27,17 +37,25 @@ kotlin {
             implementation(libs.androidx.lifecycle.viewmodel.compose)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+            implementation(libs.compose.resources)
             implementation(libs.compose.runtime)
             implementation(libs.compose.ui)
             implementation(libs.compose.ui.tooling.preview)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.navigation3.ui)
+            implementation(libs.schmaeh.compose)
         }
         commonTest.dependencies { implementation(kotlin("test")) }
         androidMain.dependencies {
             implementation(libs.androidx.credentials)
             implementation(libs.androidx.credentials.play.services)
+            implementation(libs.ktor.client.okhttp)
         }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+            implementation(libs.sentry.multiplatform)
+        }
+        jvmMain.dependencies { implementation(libs.ktor.client.okhttp) }
     }
 }
 
@@ -52,6 +70,15 @@ val cargoHost =
 
 // Where NativeLibrary looks for it.
 tasks.named<ProcessResources>("jvmProcessResources") { from(cargoHost) { into("native") } }
+
+// Schmäh reads the English texts from here, so it belongs into every commit that changes them.
+val schmaehCatalog =
+    tasks.register<Copy>("schmaehCatalog") {
+        from(tasks.named("generateSchmaehCatalog")) { include("catalog.json") }
+        into("schmaeh")
+    }
+
+tasks.named("generateSchmaehCatalog") { finalizedBy(schmaehCatalog) }
 
 /** The framework of the Xcode project, with the storage library for [rustTarget] inside. */
 fun iosTarget(target: KotlinNativeTarget, rustTarget: String) {

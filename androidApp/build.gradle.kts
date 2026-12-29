@@ -21,9 +21,10 @@ dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.sentry.android)
     debugImplementation(libs.compose.ui.tooling)
     // Runs any code that `overdub dev` sends: never in a release.
-    debugImplementation(libs.overdub.dev)
+    debugImplementation(project(":hotReload"))
 }
 
 val cargoAndroid =

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Overdub's command line tool, in the version that gradle/libs.versions.toml names. Downloads it once.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+version=$(sed -n 's/^overdub = "\(.*\)"$/\1/p' "$root/gradle/libs.versions.toml")
+name=overdub-cli-$version
+sha256=953c8cbae94d349515892203b6a75a0c7fafda1e77356a9e424eec42d01dab75
+tools=${GRADLE_USER_HOME:-$HOME/.gradle}/caches/shopme/$sha256
+if [ ! -d "$tools" ]; then
+    mkdir -p "$(dirname "$tools")"
+    staging=$(mktemp -d "$tools.XXXXXX")
+    trap 'rm -rf "$staging"' EXIT
+    curl -fsSL "https://github.com/BierDav/overdub/releases/download/v$version/$name.zip" -o "$staging/cli.zip"
+    echo "$sha256  $staging/cli.zip" | shasum -a 256 -c - >/dev/null
+    unzip -q "$staging/cli.zip" -d "$staging"
+    rm "$staging/cli.zip"
+    mv "$staging" "$tools"
+    trap - EXIT
+fi
+exec "$tools/$name/bin/overdub" "$@"

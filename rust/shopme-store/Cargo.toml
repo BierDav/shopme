@@ -20,6 +20,13 @@ rocky-credentials = "=0.1.0-beta.42"
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 data-encoding = "2"
+# How devices of one passkey find each other, see rendezvous.rs.
+iroh-dns = "1"
+n0-error = "1"
+chacha20poly1305 = "0.11"
+blake3 = "1"
+miniz_oxide = "0.8"
+rand = "0.10"
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 jni = { version = "0.21", default-features = false }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hot reload asks the computer over plain HTTP. -->
+<!-- Hot reload asks the computer. Without this it may take a longer way than the Wi-Fi. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:usesCleartextTraffic="true"/>
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
 </manifest>
