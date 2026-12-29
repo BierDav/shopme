@@ -1,7 +1,5 @@
-// Overdub has no release yet: scripts/install-overdub.sh puts it into the local repository.
 pluginManagement {
     repositories {
-        mavenLocal { content { includeGroupByRegex("at\\.quickme\\.overdub.*") } }
         gradlePluginPortal()
         mavenCentral()
         google()
@@ -10,12 +8,13 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
-        mavenLocal { content { includeGroupByRegex("at\\.quickme\\.overdub.*") } }
         mavenCentral()
         google()
     }
 }
 
+apply(from = "gradle/releases.settings.gradle.kts")
+
 rootProject.name = "shopme"
 
-include(":androidApp", ":desktopApp", ":shared")
+include(":androidApp", ":desktopApp", ":hotReload", ":shared")

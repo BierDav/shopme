@@ -7,11 +7,18 @@ compose = "1.13.0"
 # Overdub works with exactly one version of Kotlin.
 kotlin = "2.5.0"
 kotlinx-coroutines = "1.11.0"
-kotlinx-serialization = "1.11.0"
+kotlinx-serialization = "1.13.0"
 logback = "1.6.2"
 navigation3 = "1.2.0"
-# The commit that scripts/install-overdub.sh builds, until there is a release.
-overdub = "0.1.0-4c4ee88"
+ktor = "3.6.2"
+# Change the SHA-256 in releases.settings.gradle.kts and scripts/overdub together with this version.
+overdub = "0.1.0-beta.6"
+# Change the SHA-256 in releases.settings.gradle.kts together with this version.
+schmaeh = "0.1.1-nightly.20261223"
+# Android's needs 8.65 or newer: older ones record the texts of Compose 1.13 without hiding them.
+sentry = "8.69.1"
+# For iOS. The Xcode project has the version of Sentry that belongs to it.
+sentry-multiplatform = "0.30.0"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
@@ -29,7 +36,14 @@ kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 overdub-dev = { module = "at.quickme.overdub:overdub-dev", version.ref = "overdub" }
+compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose" }
+schmaeh-compose = { module = "io.github.bierdav.schmaeh:compose", version.ref = "schmaeh" }
+sentry = { module = "io.sentry:sentry", version.ref = "sentry" }
+sentry-android = { module = "io.sentry:sentry-android", version.ref = "sentry" }
+sentry-multiplatform = { module = "io.sentry:sentry-kotlin-multiplatform", version.ref = "sentry-multiplatform" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "android" }
@@ -40,3 +54,4 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 overdub = { id = "at.quickme.overdub", version.ref = "overdub" }
+schmaeh = { id = "io.github.bierdav.schmaeh", version.ref = "schmaeh" }

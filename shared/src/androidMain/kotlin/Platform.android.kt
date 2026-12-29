@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import at.quickme.shopme.passkey.AndroidPasskeys
 import java.io.File
+import io.github.bierdav.schmaeh.defaultStorage
 
 @Composable
 actual fun rememberPlatform(): Platform {
@@ -18,6 +19,7 @@ actual fun rememberPlatform(): Platform {
             dataDirectory = File(context.filesDir, "rocky").absolutePath,
             // Credential Manager shows its sheets over an activity.
             passkeys = AndroidPasskeys(activity),
+            translations = defaultStorage(context),
         )
     }
 }

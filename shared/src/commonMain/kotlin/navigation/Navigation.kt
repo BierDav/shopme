@@ -14,8 +14,6 @@ import at.quickme.shopme.devices.DevicesScreen
 import at.quickme.shopme.devices.RecoveryPhraseScreen
 import at.quickme.shopme.list.ShoppingListScreen
 import at.quickme.shopme.onboarding.BrokenScreen
-import at.quickme.shopme.onboarding.ConfirmLinkScreen
-import at.quickme.shopme.onboarding.ConnectDeviceScreen
 import at.quickme.shopme.onboarding.SignInScreen
 import at.quickme.shopme.onboarding.StartingScreen
 import at.quickme.shopme.onboarding.WelcomeScreen
@@ -35,9 +33,6 @@ sealed interface Route : NavKey {
     // Onboarding
     @Serializable data object Welcome : Route
     @Serializable data object SignIn : Route
-    /** Needs [AppSession.signInSecret]; never carries the secret itself, which would be saved. */
-    @Serializable data object ConnectDevice : Route
-    @Serializable data class ConfirmLink(val code: String) : Route
     @Serializable data class Broken(val error: String) : Route
 
     // Signed in
@@ -74,7 +69,8 @@ fun ShopmeNavigation(platform: Platform) {
 
     NavDisplay(
         backStack = backStack,
-        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+        // The search for the other devices has its own way out, which stops it.
+        onBack = { if (backStack.size > 1 && !AppSession.linking) backStack.removeAt(backStack.lastIndex) },
         entryProvider = entryProvider {
             entry<Route.Starting> {
                 StartingScreen(platform) { installation ->
@@ -99,26 +95,8 @@ fun ShopmeNavigation(platform: Platform) {
             entry<Route.SignIn> {
                 SignInScreen(
                     platform = platform,
-                    onAuthenticated = { backStack.add(Route.ConnectDevice) },
+                    onLinked = { backStack.resetTo(Route.ShoppingList) },
                     onBack = { backStack.removeAt(backStack.lastIndex) },
-                )
-            }
-            entry<Route.ConnectDevice> {
-                ConnectDeviceScreen(
-                    onLinked = { backStack.resetTo(Route.ShoppingList) },
-                    onAwaitingConfirmation = { code -> backStack.add(Route.ConfirmLink(code)) },
-                    onSignInAgain = { backStack.resetTo(Route.Welcome); backStack.add(Route.SignIn) },
-                    onBack = {
-                        AppSession.signInSecret = null
-                        backStack.removeAt(backStack.lastIndex)
-                    },
-                )
-            }
-            entry<Route.ConfirmLink> { route ->
-                ConfirmLinkScreen(
-                    code = route.code,
-                    onLinked = { backStack.resetTo(Route.ShoppingList) },
-                    onCancelled = { backStack.resetTo(Route.Welcome) },
                 )
             }
             entry<Route.Broken> { route ->

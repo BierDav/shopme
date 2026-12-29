@@ -4,6 +4,13 @@
     <dict>
         <key>CFBundleDevelopmentRegion</key>
         <string>$(DEVELOPMENT_LANGUAGE)</string>
+        <key>CFBundleLocalizations</key>
+        <array>
+            <string>en</string>
+            <string>de</string>
+        </array>
+        <key>CFBundleDisplayName</key>
+        <string>Shopme</string>
         <key>CFBundleExecutable</key>
         <string>$(EXECUTABLE_NAME)</string>
         <key>CFBundleIdentifier</key>
@@ -36,7 +43,7 @@
             <string>UIInterfaceOrientationLandscapeRight</string>
         </array>
         <key>NSLocalNetworkUsageDescription</key>
-        <string>shopme syncs your list directly with your other devices on this network.</string>
+        <string>Shopme syncs your list directly with your other devices on this network.</string>
         <key>CADisableMinimumFrameDurationOnPhone</key>
         <true/>
     </dict>
