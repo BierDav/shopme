@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Writes Schmäh's German texts to values-de, for the first start and without internet."""
+import json, re, subprocess
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+texts = json.loads(subprocess.check_output(["schmaeh", "translations", "list", "shopme", "de"]))["translations"]
+lines = []
+for text in sorted(texts, key=lambda text: text["key"]):
+    if text["value"] is None:
+        print("not translated yet:", text["key"])
+        continue
+    # Schmäh names the arguments arg1, arg2, … and Compose numbers them.
+    value = re.sub(r"\{arg(\d+)(, number)?\}", r"%\1$s", text["value"])
+    lines.append(f'    <string name="{text["key"]}">{escape(value)}</string>\n')
+folder = Path(__file__).parents[1] / "shared/src/commonMain/composeResources/values-de"
+folder.mkdir(exist_ok=True)
+(folder / "strings.xml").write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\n<!-- Written by scripts/pull-translations. Change the texts in Schmäh. -->\n'
+    + "<resources>\n" + "".join(lines) + "</resources>\n"
+)

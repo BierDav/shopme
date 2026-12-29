@@ -1,6 +1,6 @@
-//! Two installations of one identity, in two processes, over real iroh:
-//! the first creates the database, the second links into it with the same
-//! root secret, and each sees the other's writes.
+//! Two installations of one identity, in two processes, over the real
+//! network: the first creates the database, the second links into it with
+//! nothing but the same root secret, and each sees the other's writes.
 //!
 //! ```sh
 //! cargo run --release --example link_smoke -- first  /tmp/smoke &
@@ -8,9 +8,6 @@
 //! ```
 use serde_json::{Value, json};
 use std::{path::PathBuf, thread::sleep, time::{Duration, Instant}};
-
-/// A fixed root secret, standing in for the passkey's PRF output.
-const SECRET: &str = "5d1a0c3f9e2b4a6d8c7e1f3a5b9d2c4e6f8a1b3c5d7e9f2a4c6e8b1d3f5a7c9e";
 
 fn call(request: Value) -> Result<Value, String> {
     let response: Value = serde_json::from_str(&shopme_store::dispatch(&request.to_string())).unwrap();
@@ -47,35 +44,24 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let role = args.next().expect("first | second");
     let root = PathBuf::from(args.next().expect("work directory"));
-    let contact_file = root.join("contact");
+    // Stands in for the passkey, which the user has on both devices.
+    let secret_file = root.join("secret");
     match role.as_str() {
         "first" => {
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(&root).unwrap();
             let state = call(json!({"op": "init", "directory": root.join("first")})).unwrap();
             assert_eq!(state["state"], "empty");
-            call(json!({"op": "create", "secret": SECRET})).unwrap();
+            let secret = call(json!({"op": "generateSecret"})).unwrap();
+            call(json!({"op": "create", "secret": secret})).unwrap();
             insert("from first", "V1");
             // Like after a restart of the app: from here on the secret is not in memory.
             call(json!({"op": "close"})).unwrap();
             let state = call(json!({"op": "init", "directory": root.join("first")})).unwrap();
             assert_eq!(state["state"], "ready");
-            let contact = call(json!({"op": "contact"})).unwrap();
-            std::fs::write(&contact_file, contact.as_str().unwrap()).unwrap();
-            println!("first: created, contact written");
-            let mut approved = false;
-            wait_for("link request, approved", Duration::from_secs(120), || {
-                let requests = call(json!({"op": "linkRequests"})).unwrap();
-                for request in requests.as_array().unwrap() {
-                    if request["confirmed"] == false {
-                        println!("first: approving code {}", request["code"]);
-                        call(json!({"op": "approveLink", "node": request["node"], "code": request["code"]})).unwrap();
-                        approved = true;
-                    }
-                }
-                approved
-            });
-            wait_for("the second device's entry", Duration::from_secs(60), || {
+            std::fs::write(&secret_file, secret.as_str().unwrap()).unwrap();
+            println!("first: created");
+            wait_for("the second device's entry", Duration::from_secs(120), || {
                 texts().contains(&"from second".to_owned())
             });
             println!("first: {:?}", texts());
@@ -85,21 +71,15 @@ fn main() {
             call(json!({"op": "close"})).unwrap();
         }
         "second" => {
-            wait_for("contact", Duration::from_secs(300), || contact_file.exists());
-            let contact = std::fs::read_to_string(&contact_file).unwrap();
+            wait_for("the secret", Duration::from_secs(300), || secret_file.exists());
+            let secret = std::fs::read_to_string(&secret_file).unwrap();
             let state = call(json!({"op": "init", "directory": root.join("second")})).unwrap();
             assert_eq!(state["state"], "empty");
-            let started = call(json!({"op": "linkStart", "secret": SECRET, "contact": contact})).unwrap();
-            let code = started["code"].as_str().expect("a confirmation code").to_owned();
-            println!("second: shows code {code}");
-            wait_for("link confirmed", Duration::from_secs(120), || {
-                match call(json!({"op": "linkConfirm", "code": code})) {
-                    Ok(_) => true,
-                    Err(error) => {
-                        println!("second: not yet: {error}");
-                        false
-                    }
-                }
+            // Another passkey finds nobody.
+            let other = call(json!({"op": "generateSecret"})).unwrap();
+            assert_eq!(call(json!({"op": "link", "secret": other})).unwrap()["state"], "searching");
+            wait_for("linked with the secret alone", Duration::from_secs(90), || {
+                call(json!({"op": "link", "secret": secret})).unwrap()["state"] == "ready"
             });
             wait_for("the first device's entry", Duration::from_secs(120), || {
                 texts().contains(&"from first".to_owned())

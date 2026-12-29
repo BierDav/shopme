@@ -6,10 +6,11 @@ import at.quickme.shopme.passkey.IosPasskeys
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
+import io.github.bierdav.schmaeh.defaultStorage
 
 @Composable
 actual fun rememberPlatform(): Platform = remember {
     val support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true)
         .first() as String
-    Platform(dataDirectory = "$support/rocky", passkeys = IosPasskeys())
+    Platform("$support/rocky", IosPasskeys(), defaultStorage("shopme"))
 }

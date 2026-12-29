@@ -33,6 +33,10 @@ import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
 import platform.darwin.NSObject
 import platform.posix.memcpy
+import at.quickme.shopme.resources.Res
+import at.quickme.shopme.resources.passkey_ios_version
+import at.quickme.shopme.resources.passkey_not_created
+import at.quickme.shopme.resources.passkey_not_used
 
 /**
  * Passkeys through AuthenticationServices (iCloud Keychain or another provider). PRF needs
@@ -61,7 +65,7 @@ class IosPasskeys : Passkeys {
         request.userVerificationPreference = ASAuthorizationPublicKeyCredentialUserVerificationPreferenceRequired
         request.prf = ASAuthorizationPublicKeyCredentialPRFRegistrationInput(inputValues = saltValues)
         val registration = perform(request) as? ASAuthorizationPlatformPublicKeyCredentialRegistration
-            ?: throw PasskeyException("No passkey was created")
+            ?: throw PasskeyException("No passkey was created", Res.string.passkey_not_created)
         registration.prf?.first?.let { return checkSecret(it.toByteArray()) }
         if (registration.prf?.isSupported == false) checkSecret(null)
         // Not evaluated at registration: ask the new passkey right away.
@@ -82,13 +86,13 @@ class IosPasskeys : Passkeys {
             perCredentialInputValues = null,
         )
         val assertion = perform(request) as? ASAuthorizationPlatformPublicKeyCredentialAssertion
-            ?: throw PasskeyException("No passkey was used")
+            ?: throw PasskeyException("No passkey was used", Res.string.passkey_not_used)
         return checkSecret(assertion.prf?.first?.toByteArray())
     }
 
     private fun requirePrf(request: NSObject) {
         if (!request.respondsToSelector(NSSelectorFromString("setPrf:"))) {
-            throw PasskeyException("shopme needs iOS 18 or later for passkeys.")
+            throw PasskeyException("PRF needs iOS 18", Res.string.passkey_ios_version)
         }
     }
 

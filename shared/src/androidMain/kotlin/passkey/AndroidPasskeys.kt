@@ -22,6 +22,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import at.quickme.shopme.resources.Res
+import at.quickme.shopme.resources.passkey_missing
+import at.quickme.shopme.resources.passkey_not_created
+import at.quickme.shopme.resources.passkey_not_used
+import org.jetbrains.compose.resources.StringResource
 
 /** Passkeys through Credential Manager (Google Password Manager or another provider). */
 class AndroidPasskeys(private val activity: Activity) : Passkeys {
@@ -57,7 +62,7 @@ class AndroidPasskeys(private val activity: Activity) : Passkeys {
         } catch (error: CreateCredentialCancellationException) {
             throw PasskeyException("Cancelled", cancelled = true)
         } catch (error: CreateCredentialException) {
-            throw PasskeyException(error.message ?: "Could not create a passkey")
+            throw error.failure(Res.string.passkey_not_created)
         }
         val registration = Json.parseToJsonElement(
             (response as CreatePublicKeyCredentialResponse).registrationResponseJson,
@@ -87,12 +92,12 @@ class AndroidPasskeys(private val activity: Activity) : Passkeys {
         } catch (error: GetCredentialCancellationException) {
             throw PasskeyException("Cancelled", cancelled = true)
         } catch (error: NoCredentialException) {
-            throw PasskeyException("No shopme passkey found on this device or in your password manager.")
+            throw PasskeyException("No passkey found", Res.string.passkey_missing)
         } catch (error: GetCredentialException) {
-            throw PasskeyException(error.message ?: "Could not use the passkey")
+            throw error.failure(Res.string.passkey_not_used)
         }
         val credential = response.credential as? PublicKeyCredential
-            ?: throw PasskeyException("The password manager returned no passkey")
+            ?: throw PasskeyException("The password manager returned no passkey", Res.string.passkey_not_used)
         return checkSecret(prfFirst(Json.parseToJsonElement(credential.authenticationResponseJson).jsonObject))
     }
 
@@ -109,3 +114,7 @@ class AndroidPasskeys(private val activity: Activity) : Passkeys {
         return Base64Url.decode(first)
     }
 }
+
+/** The system's own message says more than [text], and is in the user's language. */
+private fun Exception.failure(text: StringResource) =
+    PasskeyException(message ?: toString(), text.takeIf { message == null })

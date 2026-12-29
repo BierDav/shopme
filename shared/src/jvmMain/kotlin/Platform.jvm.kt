@@ -3,6 +3,7 @@ package at.quickme.shopme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import java.io.File
+import io.github.bierdav.schmaeh.defaultStorage
 
 /**
  * Desktop has no passkey API the JVM can reach, so the recovery phrase (the same 32-byte
@@ -15,7 +16,7 @@ import java.io.File
 actual fun rememberPlatform(): Platform = remember {
     val configured = System.getProperty("shopme.data") ?: System.getenv("SHOPME_DATA_DIR")
     val directory = configured?.let(::File) ?: File(defaultDataRoot(), "rocky")
-    Platform(dataDirectory = directory.absolutePath, passkeys = null)
+    Platform(directory.absolutePath, passkeys = null, defaultStorage("shopme"))
 }
 
 private fun defaultDataRoot(): File {

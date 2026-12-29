@@ -1,4 +1,9 @@
-# shopme
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-white.svg">
+    <img src="assets/logo/logo-full.svg" alt="Shopme" height="72">
+  </picture>
+</h1>
 
 A shopping list for Android, iOS and the desktop that syncs directly between your devices. It is written
 in Kotlin with [Compose Multiplatform](https://kotlinlang.org/compose-multiplatform/) and built with Gradle.
@@ -6,19 +11,19 @@ in Kotlin with [Compose Multiplatform](https://kotlinlang.org/compose-multiplatf
 - [/androidApp](./androidApp) contains the Android application.
 - [/desktopApp](./desktopApp) contains the desktop (JVM) application.
 - [/iosApp](./iosApp) contains the Xcode project of the iOS application.
+- [/hotReload](./hotReload) adds hot reload to the debug builds for Android and iOS.
 - [/shared](./shared) holds the code shared across the applications: Compose UI, business logic, and
   platform-specific implementations.
 - [/rust](./rust) holds the storage library.
 
 ### Setup
 
-You need JDK 17 or newer, [rustup](https://rustup.rs), the Android SDK with an NDK, and Xcode for iOS.
-[Overdub](https://github.com/BierDav/overdub) has no release yet, so build it once, and again when its version in
-[`libs.versions.toml`](./gradle/libs.versions.toml) changes:
+You need JDK 21 or newer, [rustup](https://rustup.rs), the Android SDK with an NDK, and Xcode for iOS. Set
+`ANDROID_HOME` to the folder of the Android SDK.
 
-```sh
-scripts/install-overdub.sh
-```
+[Overdub](https://github.com/BierDav/overdub) and [Schmäh](https://github.com/BierDav/schmaeh) are not on Maven
+Central. The first build downloads their releases from GitHub, in the versions that
+[`libs.versions.toml`](./gradle/libs.versions.toml) names.
 
 ### Running
 
@@ -28,20 +33,62 @@ scripts/install-overdub.sh
 
 ### Hot reload
 
-The Android debug build shows every saved change of `shared` while it runs, and keeps its state. Install and start
-it, then run this next to it:
+The debug builds for Android and iOS show every saved change of `shared` while they run, and keep their state.
+Build, install and start the app, then run this in the same checkout:
 
 ```sh
-adb reverse tcp:4280 tcp:4280
-build/overdub/modules/cli/build/install/overdub/bin/overdub dev --target android
+scripts/overdub dev
 ```
 
-Changes in `androidApp`, in the Rust code or in the libraries need a new build. The release build can't be
-reloaded: only the debug build contains `overdub-dev`.
+The app finds the computer that built it over a cable, in the same Wi-Fi or over the internet. Both phones ask once
+whether Shopme may use the local network: allow it, or the changes take the longer way over the internet.
+
+Changes in `androidApp`, `iosApp`, `hotReload`, in the Rust code or in the libraries need a new build.
+
+A debug build runs any code that its computer sends. Release builds don't contain the module
+[`hotReload`](./hotReload).
 
 ### Testing
 
-`./gradlew :shared:jvmTest`
+```sh
+./gradlew :shared:jvmTest
+cargo test --manifest-path rust/shopme-store/Cargo.toml --lib
+```
+
+Linking two devices over the real network, in two processes:
+
+```sh
+cd rust/shopme-store
+cargo run --release --example link_smoke -- first /tmp/smoke &
+cargo run --release --example link_smoke -- second /tmp/smoke
+```
+
+## Translations
+
+The texts are in English in [`strings.xml`](./shared/src/commonMain/composeResources/values/strings.xml).
+[Schmäh](https://schmaeh.quickme.at) translates them. The app asks it for the newest translations when it starts, so
+a better wording needs no new version of the app. `values-de` holds the German texts from the time of the build, for
+the first start and without internet.
+
+After you change an English text:
+
+1. Build the app and commit [`schmaeh/catalog.json`](./shared/schmaeh/catalog.json), which the build writes.
+2. After the push, run `schmaeh projects sync shopme`, `schmaeh languages translate shopme de` and
+   `schmaeh jobs wait shopme`.
+3. Run `scripts/pull-translations` and commit `values-de`.
+
+## Crash reports and recordings
+
+The apps report crashes to Sentry, and the phones also record what is on the screen. The recordings show how the app
+is used, not what is in the list: Android hides all texts, and iOS the entries of the list and the recovery phrase
+(`Modifier.hiddenInReplays()`, because Sentry cannot see the texts of Compose there). Use this modifier for everything
+that belongs to the user. Debug builds report as `development`.
+
+The version of Sentry in the Xcode project has to match `sentry-multiplatform` in `libs.versions.toml`, see
+[the table](https://github.com/getsentry/sentry-kotlin-multiplatform#cocoa-sdk-version-compatibility-table).
+
+Crashes on iOS only have readable stack traces if Sentry got the debug symbols of that build before the crash. After
+each release build, run `sentry debug-files upload <organization>/<project> <path to shopme.app.dSYM>`.
 
 ## Storage
 
@@ -55,10 +102,16 @@ that identity and holds one database.
 - The passkey's WebAuthn PRF output (32 bytes, fixed salt) is the database's root secret. Rocky derives the owner
   identity from it and stores neither.
 - **New database:** the first device registers a passkey and creates the database.
-- **Another device:** sign in with the same passkey, paste the contact URI from an existing device
-  (*Devices* screen), and confirm the code shown on both devices.
-- **Desktop has no passkeys.** It uses the 24-word recovery phrase of the same secret instead. Any device can
-  show it under *Devices → Show recovery phrase*.
+- **Another device:** sign in with the same passkey while Shopme is open on a device that has the list. That is
+  all: there is no code to compare and nothing to copy. Whoever has the passkey can read the list.
+- **Desktop has no passkeys.** It uses the 24-word recovery phrase of the same secret instead. Phones show
+  it under *Devices → Show recovery phrase*, the desktop app only once, when it creates a list.
+
+**Finding each other.** rocky links a device through the contact of another one. An open device publishes its
+contact to the lookup service that rocky uses as well (n0's pkarr relay). The address and the encryption of that
+record follow from the identity's person key, which only the passkey and the devices with the list know. The device
+that has the list approves the link on its own, since rocky only accepts requests that the same identity signed. See
+[`rendezvous.rs`](./rust/shopme-store/src/rendezvous.rs).
 
 **Sync.** rocky syncs live over [iroh](https://www.iroh.computer): commits go out as they happen, and the devices
 of a database find each other.
@@ -96,7 +149,7 @@ The relying party is `shopme.quickme.at`. It must serve:
   SHA-256 fingerprint of each signing certificate (debug and release).
 
 To build your own copy of the app, use a domain, an application ID and a signing team of your own, and serve both
-files there.
+files there. Also replace the Sentry DSNs, or the crashes of your users end up in our Sentry.
 
 ### Trying sync on one machine
 
@@ -107,8 +160,7 @@ SHOPME_DATA_DIR=/tmp/shopme-a ./gradlew :desktopApp:run
 SHOPME_DATA_DIR=/tmp/shopme-b ./gradlew :desktopApp:run
 ```
 
-Create a database in the first instance and copy its contact from *Devices*. Then sign in with the recovery
-phrase in the second instance.
+Create a list in the first instance and copy its recovery phrase. Then sign in with it in the second instance.
 
 A headless check runs two processes over real iroh: they link, then each writes and sees the other's entry.
 
@@ -120,6 +172,6 @@ cargo run --release --example link_smoke -- second /tmp/smoke
 
 ## License
 
-shopme is licensed under the [Apache License 2.0](./LICENSE). Its dependencies have licenses of their own. In
+Shopme is licensed under the [Apache License 2.0](./LICENSE). Its dependencies have licenses of their own. In
 particular, [rocky](https://github.com/BierDav/rocky) is under the PolyForm Noncommercial License 1.0.0, which also
 applies to it inside a built app.

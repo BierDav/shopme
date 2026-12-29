@@ -9,6 +9,7 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.logback.classic)
+    implementation(libs.sentry)
 }
 
 compose.desktop.application { mainClass = "at.quickme.shopme.MainKt" }

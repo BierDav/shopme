@@ -88,7 +88,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -117,13 +116,31 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import at.quickme.shopme.navigation.ShopmeNavigation
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import at.quickme.shopme.resources.Res
+import at.quickme.shopme.resources.add_group
+import at.quickme.shopme.resources.add_item
+import at.quickme.shopme.resources.cancel
+import at.quickme.shopme.resources.delete
+import at.quickme.shopme.resources.delete_count
+import at.quickme.shopme.resources.delete_group_title
+import at.quickme.shopme.resources.delete_groups_text
+import at.quickme.shopme.resources.delete_groups_title
+import at.quickme.shopme.resources.group_name
+import at.quickme.shopme.resources.item
+import at.quickme.shopme.resources.quoted_group
+import at.quickme.shopme.resources.unnamed_group
+import io.github.bierdav.schmaeh.compose.schmaehString
 
 @Composable
 @Preview
 fun App() {
     ShopmeTheme {
         Surface(Modifier.fillMaxSize()) {
-            ShopmeNavigation(rememberPlatform())
+            val platform = rememberPlatform()
+            Translated(platform.translations) { ShopmeNavigation(platform) }
         }
     }
 }
@@ -334,8 +351,8 @@ fun ShoppingList(state: ShoppingListState, modifier: Modifier = Modifier, topBar
                             .zIndex(if (dragging || settling || elevation > 0.dp) 1f else 0f)
                             .then(
                                 when {
-                                    dragging -> Modifier.graphicsLayer { translationY = dragDrop.draggingOffset }
-                                    settling -> Modifier.graphicsLayer { translationY = dragDrop.settlingOffset.value }
+                                    dragging -> Modifier.offset { IntOffset(0, dragDrop.draggingOffset.roundToInt()) }
+                                    settling -> Modifier.offset { IntOffset(0, dragDrop.settlingOffset.value.roundToInt()) }
                                     else -> Modifier.animateItem()
                                 },
                             )
@@ -376,7 +393,7 @@ fun ShoppingList(state: ShoppingListState, modifier: Modifier = Modifier, topBar
                     if (state.checkedGroups.isNotEmpty()) confirmDelete = true else state.deleteChecked()
                 },
                 icon = { TrashIcon(MaterialTheme.colorScheme.onErrorContainer) },
-                text = { Text(if (count > 0) "Delete $count" else "Delete") },
+                text = { Text(if (count > 0) schmaehString(Res.string.delete_count, count) else schmaehString(Res.string.delete)) },
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
             )
@@ -385,19 +402,24 @@ fun ShoppingList(state: ShoppingListState, modifier: Modifier = Modifier, topBar
 
     if (confirmDelete) {
         val groups = state.checkedGroups
-        val names = groups.joinToString { "“${it.text.text.ifBlank { "Unnamed group" }}”" }
+        val unnamed = schmaehString(Res.string.unnamed_group)
+        val names = groups.map { schmaehString(Res.string.quoted_group, it.text.text.toString().ifBlank { unnamed }) }
+            .joinToString()
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(if (groups.size == 1) "Delete group?" else "Delete ${groups.size} groups?") },
-            text = { Text("$names will be deleted together with all of their items.") },
+            title = { Text(
+                    if (groups.size == 1) schmaehString(Res.string.delete_group_title)
+                    else schmaehString(Res.string.delete_groups_title, groups.size),
+                ) },
+            text = { Text(schmaehString(Res.string.delete_groups_text, names), Modifier.hiddenInReplays()) },
             confirmButton = {
                 TextButton(onClick = {
                     state.deleteChecked()
                     confirmDelete = false
-                }) { Text("Delete") }
+                }) { Text(schmaehString(Res.string.delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmDelete = false }) { Text(schmaehString(Res.string.cancel)) }
             },
         )
     }
@@ -562,13 +584,14 @@ private fun EntryRow(
                     state = entry.text,
                     style = style,
                     hint = when {
-                        draft && isGroup -> "Add group"
-                        draft -> "Add item"
-                        isGroup -> "Group name"
-                        else -> "Item"
+                        draft && isGroup -> schmaehString(Res.string.add_group)
+                        draft -> schmaehString(Res.string.add_item)
+                        isGroup -> schmaehString(Res.string.group_name)
+                        else -> schmaehString(Res.string.item)
                     },
                     onEnter = { if (!state.focusNext(entry)) focusManager.clearFocus() },
                     modifier = Modifier
+                        .hiddenInReplays()
                         // Drafts have nothing to toggle, so the whole row edits.
                         .then(if (draft) Modifier.fillMaxWidth() else Modifier)
                         .focusRequester(focusRequester)

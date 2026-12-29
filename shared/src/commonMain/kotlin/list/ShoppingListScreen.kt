@@ -29,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import at.quickme.shopme.AppSession
 import at.quickme.shopme.ShoppingList
+import at.quickme.shopme.resources.Res
+import at.quickme.shopme.resources.app_name
+import org.jetbrains.compose.resources.stringResource
 
 private val TopBarHeight = 48.dp
 
@@ -49,7 +52,7 @@ fun ShoppingListScreen(onDevices: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "shopme",
+                    stringResource(Res.string.app_name),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
