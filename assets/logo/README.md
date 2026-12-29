@@ -10,13 +10,15 @@ The preview shows the foreground over gray, an example Android theme in mint, an
 
 [logo-mark.svg](logo-mark.svg) defines the four paths in drawing order. The first is the entire silhouette, including the list cutouts. The other three color the folds. Keep the even-odd fill rule and the −11° rotation about (32, 32).
 
-[logo-wordmark.svg](logo-wordmark.svg) uses outlined [Figtree](https://github.com/google/fonts/tree/main/ofl/figtree) at weight 750 with adjusted letter spacing. Its round counters echo the rolled paper. The typeface uses the [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/figtree/OFL.txt). The SVGs require no installed fonts.
+In [logo-wordmark.svg](logo-wordmark.svg) the ribbon is the S of the name. The other letters are outlines of [Google Sans Flex](https://github.com/google/fonts/tree/main/ofl/googlesansflex), the font of the app, at weight 700 with fully rounded ends. The typeface uses the [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/googlesansflex/OFL.txt). The SVGs require no installed fonts.
 
-Use [logo-full.svg](logo-full.svg) on light backgrounds, [logo-white.svg](logo-white.svg) on dark backgrounds and [logo-black.svg](logo-black.svg) for single-ink printing. [favicon.svg](favicon.svg) keeps the silhouette and center fold, omitting the small list details. [PNG exports](png/) include all seven designs.
+The app draws the wordmark itself in the colors of its theme, see [Wordmark.kt](../../shared/src/commonMain/kotlin/Wordmark.kt). Its launch screens start with the S alone, without the check mark: `launch_mark.xml` on Android and `LaunchMark.imageset` on iOS. Change all of them together.
+
+Use [logo-wordmark.svg](logo-wordmark.svg) on light backgrounds, [logo-white.svg](logo-white.svg) on dark backgrounds and [logo-black.svg](logo-black.svg) for single-ink printing. [favicon.svg](favicon.svg) keeps the silhouette and center fold, omitting the small list details. [PNG exports](png/) include all six designs.
 
 ## App icons
 
-The violet and lavender come from the Material 3 fallback palette. Warm peach separates the open item from the checked one. The wordmark uses `#29174A`.
+The violet and lavender come from the Material 3 fallback palette. Warm peach separates the open item from the checked one. The wordmark uses only the violet.
 
 | Layer | Mark | [App icon](logo-icon.svg) | iOS dark | iOS tinted |
 |---|---|---|---|---|

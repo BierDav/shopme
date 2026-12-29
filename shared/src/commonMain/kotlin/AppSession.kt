@@ -34,6 +34,9 @@ class Platform(
 @Composable
 expect fun rememberPlatform(): Platform
 
+/** Whether the user asked the system for less motion. */
+expect fun reduceMotion(): Boolean
+
 /**
  * Process-wide state: the one database, the list it backs and the sync between them. It
  * outlives screens and Android activity recreation; the native database lives as long as the

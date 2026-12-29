@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import at.quickme.shopme.Wordmark
 import at.quickme.shopme.passkey.PasskeyException
 import at.quickme.shopme.resources.Res
 import at.quickme.shopme.resources.back
@@ -38,6 +39,7 @@ internal fun OnboardingLayout(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    wordmark: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -60,6 +62,7 @@ internal fun OnboardingLayout(
             } else {
                 Spacer(Modifier.height(32.dp))
             }
+            if (wordmark) Wordmark(height = 56.dp, Modifier.padding(bottom = 16.dp))
             Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

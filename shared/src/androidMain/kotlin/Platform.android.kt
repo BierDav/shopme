@@ -29,3 +29,6 @@ private tailrec fun Context.findActivity(): Activity = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> error("shopme must run inside an activity")
 }
+
+// Compose already ends all animations at once then.
+actual fun reduceMotion() = false
