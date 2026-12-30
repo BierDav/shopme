@@ -31,6 +31,17 @@ Central. The first build downloads their releases from GitHub, in the versions t
 - Desktop app: `./gradlew :desktopApp:run`
 - iOS app: open `iosApp/module.xcodeproj` in Xcode
 
+### Android assistants
+
+On Android 16 and later, Shopme exposes eight Android AppFunctions to authorized assistants such as
+Gemini. Availability depends on the device and assistant. Open Shopme once to create or link a list.
+Try “Add pears and two lemons to Fruit in Shopme” or “Move Bakery above Fruit in Shopme”.
+
+The assistant can read the list, create groups, add groceries, rename rows, check or uncheck them,
+move items, reorder groups with their contents and delete specific rows. The list supplies current
+row IDs so two items with the same name can be edited separately. Removing a group requires the IDs
+of all its items. Checks are local to the device and other edits sync. Device pairing stays in the app under **⋮ → Devices**.
+
 ### Hot reload
 
 The debug builds for Android and iOS show every saved change of `shared` while they run, and keep their state.
@@ -89,7 +100,7 @@ After you change an English text:
 ## Crash reports and recordings
 
 The apps report crashes to Sentry, and the phones also record what is on the screen. The recordings show how the app
-is used, not what is in the list: Android hides all texts, and iOS the entries of the list and the recovery phrase
+is used, not what is in the list: Android hides text, iOS masks list entries and both mask invitation codes
 (`Modifier.hiddenInReplays()`, because Sentry cannot see the texts of Compose there). Use this modifier for everything
 that belongs to the user. Debug builds report as `development`.
 
@@ -101,26 +112,26 @@ each release build, run `sentry debug-files upload <organization>/<project> <pat
 
 ## Storage
 
-The shopping list lives in a [rocky](https://github.com/BierDav/rocky) database (`rocky-sdk 0.1.0-beta.42`),
+The shopping list lives in a [rocky](https://github.com/BierDav/rocky) database (`rocky-sdk 0.1.0-beta.45`),
 wrapped by the Rust crate [`rust/shopme-store`](./rust/shopme-store). Kotlin calls it via one JSON entry point:
 JNI on desktop and Android, and a C function bound through cinterop on iOS.
 
-**Identity model.** One passkey is one identity is one database. Each installation is a trusted, full node of
-that identity and holds one database.
+### Connecting another device
 
-- The passkey's WebAuthn PRF output (32 bytes, fixed salt) is the database's root secret. Rocky derives the owner
-  identity from it and stores neither.
-- **New database:** the first device registers a passkey and creates the database.
-- **Another device:** sign in with the same passkey while Shopme is open on a device that has the list. That is
-  all: there is no code to compare and nothing to copy. Whoever has the passkey can read the list.
-- **Desktop has no passkeys.** It uses the 24-word recovery phrase of the same secret instead. Phones show
-  it under *Devices → Show recovery phrase*, the desktop app only once, when it creates a list.
+1. Choose **Get started** on the first device. The shopping list works immediately.
+2. On that device open **⋮ → Devices → Show QR code** and keep Shopme open.
+3. On the new device choose **Scan QR code** and point the camera at the first device.
+   On desktop, select **Scan QR code from image** and open a photo or screenshot of the code.
 
-**Finding each other.** rocky links a device through the contact of another one. An open device publishes its
-contact to the lookup service that rocky uses as well (n0's pkarr relay). The address and the encryption of that
-record follow from the identity's person key, which only the passkey and the devices with the list know. The device
-that has the list approves the link on its own, since rocky only accepts requests that the same identity signed. See
-[`rendezvous.rs`](./rust/shopme-store/src/rendezvous.rs).
+The code is a single-use Rocky invitation that expires after five minutes. It grants read and write
+access to the entire list. Keep the code private and close the invitation screen to revoke an unused
+code. The original device is the administrator and can add more devices. A newly enrolled device
+can edit the list but cannot invite others. Removing the last administrator prevents further pairing.
+
+Android uses Google Code Scanner through Google Play services. iOS uses VisionKit. Desktop uses
+ZXing to read an image locally. The code includes the invitation and contact routes. The scanning
+device generates its own identity and enrolls directly with the issuer. Already connected devices
+continue using their existing local database and credentials.
 
 **Sync.** rocky syncs live over [iroh](https://www.iroh.computer): commits go out as they happen, and the devices
 of a database find each other.
@@ -148,17 +159,7 @@ Supported targets:
 - Android: arm64-v8a
 - iOS: devices and the arm64 simulator
 
-### Passkey domain
-
-The relying party is `shopme.quickme.at`. It must serve:
-
-- `/.well-known/apple-app-site-association`: `{"webcredentials":{"apps":["G5K3D2J5Y9.at.quickme.shopme"]}}`.
-  The iOS app has the `webcredentials:shopme.quickme.at` entitlement.
-- `/.well-known/assetlinks.json`: `delegate_permission/common.get_login_creds` for `at.quickme.shopme`, with the
-  SHA-256 fingerprint of each signing certificate (debug and release).
-
-To build your own copy of the app, use a domain, an application ID and a signing team of your own, and serve both
-files there. Also replace the Sentry DSNs, or the crashes of your users end up in our Sentry.
+For your own builds, replace the Sentry DSNs to send crash reports to your project.
 
 ### Trying sync on one machine
 
@@ -169,7 +170,7 @@ SHOPME_DATA_DIR=/tmp/shopme-a ./gradlew :desktopApp:run
 SHOPME_DATA_DIR=/tmp/shopme-b ./gradlew :desktopApp:run
 ```
 
-Create a list in the first instance and copy its recovery phrase. Then sign in with it in the second instance.
+Create a list in the first instance, show its QR code and scan a screenshot of it in the second. Delete the screenshot afterwards.
 
 A headless check runs two processes over real iroh: they link, then each writes and sees the other's entry.
 

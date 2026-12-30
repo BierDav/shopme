@@ -2,12 +2,18 @@ package at.quickme.shopme
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -18,6 +24,37 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalTestApi::class)
 class CheckboxAreaTest {
+    @Test
+    fun onlyCompletedDeletesGiveConfirmationFeedback() = runSkikoComposeUiTest(Size(400f, 800f), Density(1f)) {
+        val list = ShoppingListState()
+        ListEdits(list).createGroup("Bakery", listOf("Bread", "Rye"))
+        val events = mutableListOf<HapticFeedbackType>()
+        val feedback = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                events += hapticFeedbackType
+            }
+        }
+        setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                ShopmeTheme { Surface(Modifier.fillMaxSize()) { ShoppingList(list) } }
+            }
+        }
+        onRoot().performTouchInput { click(Offset(32f, 80f)) }
+        onNodeWithText("Delete 1", useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertEquals(listOf(HapticFeedbackType.ToggleOn, HapticFeedbackType.Confirm), events)
+        onRoot().performTouchInput { click(Offset(32f, 32f)) }
+        onNodeWithText("Delete 1", useUnmergedTree = true).performClick()
+        onNodeWithText("Cancel").performClick()
+        waitForIdle()
+        assertEquals(HapticFeedbackType.ToggleOn, events.last())
+        onNodeWithText("Delete 1", useUnmergedTree = true).performClick()
+        onNodeWithText("Delete").performClick()
+        waitForIdle()
+        assertEquals(2, events.count { it == HapticFeedbackType.Confirm })
+        assertEquals(0, list.entries.size)
+    }
+
     /**
      * From the edge of the screen to the text, and from row to row: no gap where the tap does something else. It also
      * fails if the list never comes to rest.

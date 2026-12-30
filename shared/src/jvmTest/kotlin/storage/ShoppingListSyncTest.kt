@@ -1,10 +1,16 @@
 package at.quickme.shopme.storage
 
+import at.quickme.shopme.ListEdits
+import at.quickme.shopme.ShoppingListState
+import at.quickme.shopme.decodeQr
+import java.awt.image.BufferedImage
 import java.nio.file.Files
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -12,12 +18,69 @@ import kotlinx.serialization.json.jsonPrimitive
 class ShoppingListSyncTest {
     @OptIn(ExperimentalPathApi::class)
     @Test
+    fun qrInvitationIsReadableAndRevocable() = runBlocking {
+        val directory = Files.createTempDirectory("shopme-invite")
+        val store = RockyStore(directory.resolve("rocky").toString())
+        try {
+            assertEquals(Installation.Empty, store.init())
+            assertFailsWith<StoreException> { store.link("not a Shopme code") }
+            store.create()
+            assertTrue(store.canInvite())
+            val invitation = store.invite()
+            assertEquals("waiting", store.invitationStatus(invitation.id))
+            val side = (invitation.size + 8) * 4
+            val image = BufferedImage(side, side, BufferedImage.TYPE_INT_RGB)
+            for (y in 0 until side) for (x in 0 until side) {
+                val row = y / 4 - 4
+                val col = x / 4 - 4
+                val dark = row in 0 until invitation.size && col in 0 until invitation.size &&
+                    invitation.modules[row * invitation.size + col] == '1'
+                image.setRGB(x, y, if (dark) 0 else 0xffffff)
+            }
+            assertTrue(decodeQr(image).startsWith("shopme:1:rocky://invite/"))
+            store.cancelInvitation(invitation.id)
+            assertEquals("expired", store.invitationStatus(invitation.id))
+        } finally {
+            store.close()
+            directory.deleteRecursively()
+        }
+    }
+
+
+    @OptIn(ExperimentalPathApi::class)
+    @Test
+    fun coldStartEditsLoadThenCommitBeforeReturning() = runBlocking {
+        val directory = Files.createTempDirectory("shopme-edits")
+        val store = RockyStore(directory.resolve("rocky").toString())
+        try {
+            assertEquals(Installation.Empty, store.init())
+            store.create()
+            fun session() = ShoppingListSync(store, ShoppingListState(), RowIds())
+            session().edit { ListEdits(this).createGroup("Bakery", listOf("Bread")) }
+            session().edit {
+                val edits = ListEdits(this)
+                val group = entries.first().id.toString()
+                edits.addItems(group, listOf("Rye", "Buns"))
+                edits.setChecked(listOf(group), true)
+            }
+            session().edit {
+                assertEquals(listOf("Bakery", "Bread", "Rye", "Buns"), records().map { it.text })
+                assertEquals(false, hasSelection)
+            }
+        } finally {
+            store.close()
+            directory.deleteRecursively()
+        }
+    }
+
+    @OptIn(ExperimentalPathApi::class)
+    @Test
     fun editsReachTheRowsTheyMean() = runBlocking {
         val directory = Files.createTempDirectory("shopme-test")
         val store = RockyStore(directory.resolve("rocky").toString())
         try {
             assertEquals(Installation.Empty, store.init())
-            store.create(store.generateSecret())
+            store.create()
             val ids = RowIds()
             suspend fun save(before: List<EntryRecord>, after: List<EntryRecord>) {
                 val (statements, inserted) = ShoppingListSync.diff(before.associateBy { it.id }, after, ids)

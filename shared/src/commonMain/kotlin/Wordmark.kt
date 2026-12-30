@@ -19,13 +19,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -34,10 +31,7 @@ import at.quickme.shopme.resources.Res
 import at.quickme.shopme.resources.app_name
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * The name of the app. The ribbon of the logo is its S, in the colors of the theme. The launch screen ends by flying
- * to where this is.
- */
+/** The folded shopping list forms the S. */
 @Composable
 fun Wordmark(height: Dp, modifier: Modifier = Modifier) {
     val name = stringResource(Res.string.app_name)
@@ -46,18 +40,22 @@ fun Wordmark(height: Dp, modifier: Modifier = Modifier) {
         modifier
             .height(height)
             .aspectRatio(WordmarkWidth / WordmarkHeight)
-            .onGloballyPositioned { Launch.target = it.boundsInRoot() }
             // A layer of its own, since the check mark is cut out of the ribbon.
             .graphicsLayer {
                 compositingStrategy = CompositingStrategy.Offscreen
-                alpha = if (Launch.done) 1f else 0f
             }
             .semantics {
                 contentDescription = name
                 heading()
             },
     ) {
-        scale(size.height / WordmarkHeight, Offset.Zero) { drawWordmark(colors) }
+        scale(size.height / WordmarkHeight, Offset.Zero) {
+            Shapes.letters.forEach { drawPath(it, colors.ink) }
+            withTransform({
+                translate(-3.678f, 1.867f)
+                scale(0.5904f, 0.5904f, Offset.Zero)
+            }) { drawRibbon(colors) }
+        }
     }
 }
 
@@ -67,45 +65,28 @@ internal class WordmarkColors(val ink: Color, val fold: Color, val shade: Color)
 internal fun ColorScheme.wordmark() =
     WordmarkColors(ink = primary, fold = lerp(primary, surface, 0.45f), shade = lerp(primary, onSurface, 0.35f))
 
-internal const val WordmarkWidth = 176.41f
-internal const val WordmarkHeight = 48f
-
-/** The ribbon is drawn in a square of 64 units, and this is how large one of them is in the wordmark. */
-internal const val RibbonScale = 0.5904f
-internal val RibbonOffset = Offset(-3.678f, 1.867f)
+private const val WordmarkWidth = 176.41f
+private const val WordmarkHeight = 48f
 internal const val RibbonSize = 64f
 
-/**
- * Draws the wordmark with its own units as pixels, into a layer of its own. [tick] is how much of the check mark is
- * there, and [letters] how far they have come out from behind the S.
- */
-internal fun DrawScope.drawWordmark(colors: WordmarkColors, tick: Float = 1f, letters: Float = 1f) {
-    if (letters > 0f) {
-        Shapes.letters.forEachIndexed { index, letter ->
-            // One after the other.
-            val part = (letters * 1.6f - index * 0.15f).coerceIn(0f, 1f)
-            translate(left = (part - 1f) * 26f) { drawPath(letter, colors.ink, alpha = part) }
-        }
+/** Draw into an isolated layer. At launch the ribbon punches through to the screen below it. */
+internal fun DrawScope.drawRibbon(
+    colors: WordmarkColors,
+    tick: Float = 1f,
+    cutout: Float = 0f,
+    checkColor: Color = Color.Transparent,
+) = withTransform({ rotate(-11f, Offset(RibbonSize / 2, RibbonSize / 2)) }) {
+    drawPath(Shapes.silhouette, colors.shade)
+    drawPath(Shapes.fold, colors.fold)
+    drawPath(Shapes.checkedRow, colors.ink)
+    drawPath(Shapes.openRow, colors.ink)
+    if (cutout > 0f) drawPath(Shapes.silhouette, Color.Black, alpha = cutout, blendMode = BlendMode.DstOut)
+    if (tick > 0f) {
+        val drawn = Path()
+        Shapes.check.getSegment(0f, Shapes.check.length * tick, drawn, startWithMoveTo = true)
+        drawPath(drawn, checkColor, style = Stroke(3.7f, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = BlendMode.Src)
     }
-    withTransform({
-        translate(RibbonOffset.x, RibbonOffset.y)
-        scale(RibbonScale, RibbonScale, Offset.Zero)
-    }) { drawRibbon(colors, tick) }
 }
-
-/** Only the S, in a square of [RibbonSize] pixels. */
-private fun DrawScope.drawRibbon(colors: WordmarkColors, tick: Float) =
-    withTransform({ rotate(-11f, Offset(RibbonSize / 2, RibbonSize / 2)) }) {
-        drawPath(Shapes.silhouette, colors.shade)
-        drawPath(Shapes.fold, colors.fold)
-        drawPath(Shapes.checkedRow, colors.ink)
-        drawPath(Shapes.openRow, colors.ink)
-        if (tick > 0f) {
-            val drawn = Path()
-            Shapes.check.getSegment(0f, Shapes.check.length * tick, drawn, startWithMoveTo = true)
-            drawPath(drawn, Color.Black, style = Stroke(3.7f, cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = BlendMode.Clear)
-        }
-    }
 
 /** From `assets/logo/logo-wordmark.svg`. */
 private object Shapes {

@@ -1,22 +1,12 @@
-//! One rocky database per installation, behind a JSON request/response
-//! dispatcher that the JNI and C entry points share.
-//!
-//! The identity model is deliberately narrow: one passkey is one identity
-//! is one database. The passkey's PRF output is the domain's root secret;
-//! the owner identity is derived from it. Every installation is a linked
-//! node of that one identity, so every node is trusted and full. There are
-//! no invitations, partial devices or other identities.
-//!
-//! The passkey is all that a new device needs: see [`rendezvous`] for how it
-//! finds the others, and [`welcome`] for how they let it in.
-use crate::{
-    rendezvous::{self, RendezvousKey},
-    schema,
-};
+//! One Rocky database per installation. The original device issues a
+//! single-use invitation. Scanning it enrolls a new full-access member
+//! with its own identity without transferring an owner's keys.
+use crate::schema;
 use data_encoding::HEXLOWER;
-use rocky_credentials::key_bytes;
+use qrcode::{Color, QrCode};
 use rocky_sdk::{
-    Configuration, Database, ErrorKind, IdentityProvider, IntoSqlValue, LinkError, PersonId, RootKey, SqlValue,
+    Access, Configuration, Database, ErrorKind, IdentityKey, IntoSqlValue, InvitationCode,
+    InvitationId, Invite, SqlValue,
 };
 use serde_json::{Value, json};
 use std::{
@@ -25,12 +15,9 @@ use std::{
         Arc, LazyLock, Mutex,
         atomic::{AtomicU64, Ordering},
     },
-    time::{Duration, Instant, SystemTime},
+    time::Duration,
 };
-use tokio::{
-    sync::{Notify, watch},
-    task::JoinHandle,
-};
+use tokio::sync::{Notify, watch};
 
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
@@ -57,8 +44,6 @@ struct Store {
     database: Database,
     /// Bumped on every committed change of the entries table.
     changes: watch::Receiver<u64>,
-    /// Lets new devices of the passkey in while the database is open.
-    welcome: JoinHandle<()>,
 }
 
 /// Handles one JSON request and answers `{"ok": ...}` or `{"error": ...}`.
@@ -87,19 +72,15 @@ fn handle(op: &str, request: &Value) -> Result<Value, Failure> {
     match op {
         // Lifecycle -------------------------------------------------------
         "init" => init(text(request, "directory")?),
-        "create" => create(secret(request)?),
-        "link" => link(secret(request)?),
+        "create" => create(),
+        "canInvite" => run(async { Ok(json!(store()?.database.me().await?.admin)) }),
+        "invite" => invite(),
+        "invitationStatus" => invitation_status(text(request, "id")?.parse()?),
+        "cancelInvitation" => cancel_invitation(text(request, "id")?.parse()?),
+        "link" => link(text(request, "code")?),
         "linkCancel" => link_cancel(),
         "reset" => reset(),
         "close" => close(),
-        // Keys ------------------------------------------------------------
-        "phrase" => Ok(json!(key_bytes::root_key(secret(request)?).phrase())),
-        // Platforms without passkeys: a fresh root secret, shown once as a phrase.
-        "generateSecret" => Ok(json!(HEXLOWER.encode(&key_bytes::root_secret(&RootKey::generate())))),
-        "secretFromPhrase" => {
-            let root = RootKey::from_phrase(text(request, "phrase")?)?;
-            Ok(json!(HEXLOWER.encode(&key_bytes::root_secret(&root))))
-        }
         // Diagnostics: a one-off reconciliation.
         "sync" => run(async { Ok(json!(store()?.database.sync_now().await?.to_string())) }),
         // Data ------------------------------------------------------------
@@ -142,9 +123,7 @@ fn directory() -> Result<PathBuf, Failure> {
         .ok_or_else(|| "call init first".into())
 }
 
-/// Remembers the data directory and opens the installation in it, if any.
-/// Answers `ready`, `empty` or `broken`, such as a database in the format of
-/// an older rocky.
+/// Existing installations keep their database and enrollment on upgrade.
 fn init(directory: &str) -> Result<Value, Failure> {
     let directory = PathBuf::from(directory);
     {
@@ -154,7 +133,6 @@ fn init(directory: &str) -> Result<Value, Failure> {
         }
         state.directory = Some(directory.clone());
     }
-    // Left from a link that the app was closed during.
     let _ = clear(&attempts(&directory));
     if !is_installed(&directory) {
         return Ok(json!({ "state": "empty" }));
@@ -165,7 +143,6 @@ fn init(directory: &str) -> Result<Value, Failure> {
             install(database)?;
             Ok(json!({ "state": "ready" }))
         }
-        // Only a reset helps.
         Err(error) => Ok(json!({ "state": "broken", "error": error.to_string() })),
     }
 }
@@ -183,179 +160,94 @@ fn install(database: Database) -> Result<(), Failure> {
             sender.send_modify(|version| *version += 1);
         }
     });
-    let person = run(async { Ok(database.me().await?.person) })?;
-    let welcome = RUNTIME.spawn(welcome(database.clone(), RendezvousKey::of(person)));
-    state().store = Some(Arc::new(Store { database, changes, welcome }));
+    state().store = Some(Arc::new(Store { database, changes }));
     Ok(())
 }
 
-/// Lets every new device of the passkey in, as long as shopme is open here.
-/// Rocky only takes requests that the passkey's identity signed, so there is
-/// nothing left to ask the user.
-async fn welcome(database: Database, key: RendezvousKey) {
-    let approve = async {
-        loop {
-            // It fails while the database is busy, and works the next time.
-            for request in database.link_requests().await.unwrap_or_default() {
-                if !request.approved {
-                    let _ = database.approve_link(request.device, &request.code).await;
-                }
-            }
-            tokio::time::sleep(Duration::from_millis(500)).await;
-        }
-    };
-    let announce = async {
-        let mut announced: Option<(String, SystemTime)> = None;
-        loop {
-            // Wall clock: the other one stands still while a phone sleeps.
-            let due = |at: &SystemTime| at.elapsed().is_ok_and(|age| age >= ANNOUNCE);
-            if let Ok(contact) = database.contact().await
-                && announced.as_ref().is_none_or(|(last, at)| *last != contact.uri || due(at))
-                && key.announce(contact.node.as_bytes(), &contact.uri).await.is_ok()
-            {
-                announced = Some((contact.uri, SystemTime::now()));
-            }
-            tokio::time::sleep(Duration::from_secs(5)).await;
-        }
-    };
-    tokio::join!(approve, announce);
-}
-
-/// How often an open device looks whether its record is still there.
-const ANNOUNCE: Duration = Duration::from_secs(60);
-const _: () = assert!(ANNOUNCE.as_secs() < rendezvous::REFRESH.as_secs());
-
-/// A new database under the passkey's root. This device becomes the first
-/// trusted node of the owner identity derived from that root.
-fn create(secret: [u8; 32]) -> Result<Value, Failure> {
+fn create() -> Result<Value, Failure> {
     let directory = directory()?;
     if is_installed(&directory) {
         return Err("this device already holds a database".into());
     }
-    let configuration = configuration(&directory)?;
-    let root = key_bytes::root_key(secret);
-    let owner = Arc::new(root.identity());
-    let database =
-        run(async { Ok(configuration.create_with_root(Arc::new(root), owner).await?) })?;
-    install(database)?;
+    let config = configuration(&directory)?;
+    install(run(async { Ok(config.create().await?.database) })?)?;
     Ok(json!({ "state": "ready" }))
 }
 
-/// Looks once for the other devices of the passkey and links through the first
-/// that answers. Answers `ready`, or `searching` if none is open right now,
-/// with a `problem` if the lookup service can't be reached.
-fn link(secret: [u8; 32]) -> Result<Value, Failure> {
+const QR_PREFIX: &str = "shopme:1:";
+const INVITATION_LIFETIME: Duration = Duration::from_secs(300);
+
+fn invite() -> Result<Value, Failure> {
+    let store = store()?;
+    let invite = Invite::new(Access::Full).valid_for(INVITATION_LIFETIME);
+    let issued = run(async { Ok(store.database.invite(invite).await?) })?;
+    let code = format!("{QR_PREFIX}{}", issued.code);
+    let qr = match QrCode::new(code.as_bytes()) {
+        Ok(qr) => qr,
+        Err(error) => {
+            let _ = cancel_invitation(issued.id);
+            return Err(error.into());
+        }
+    };
+    let modules: String = qr.to_colors().iter()
+        .map(|&color| if color == Color::Dark { '1' } else { '0' })
+        .collect();
+    Ok(json!({ "id": issued.id, "code": code, "size": qr.width(), "modules": modules }))
+}
+
+fn invitation_status(id: InvitationId) -> Result<Value, Failure> {
+    let invitations = run(async { Ok(store()?.database.invitations().await?) })?;
+    Ok(json!(match invitations.iter().find(|invite| invite.id == id) {
+        Some(invite) if invite.redeemed_by.is_some() => "linked",
+        Some(_) => "waiting",
+        None => "expired",
+    }))
+}
+
+fn cancel_invitation(id: InvitationId) -> Result<Value, Failure> {
+    run(async { Ok(store()?.database.cancel_invitation(id).await?) })?;
+    Ok(Value::Null)
+}
+
+/// Only promote an enrolled database. Failed scans leave the welcome screen usable.
+fn link(code: &str) -> Result<Value, Failure> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let directory = directory()?;
     if is_installed(&directory) {
         return Err("this device already holds a database".into());
     }
-    let identity = key_bytes::root_key(secret).identity();
-    let key = RendezvousKey::of(PersonId::of(&identity)?);
-    let identity: Arc<dyn IdentityProvider> = Arc::new(identity);
+    let invite: InvitationCode = code.strip_prefix(QR_PREFIX).ok_or("not a Shopme QR code")?.parse()?;
     let attempts = attempts(&directory);
+    let attempt = attempts.join(NEXT.fetch_add(1, Ordering::Relaxed).to_string());
+    let config = configuration(&attempt)?.identity(Arc::new(IdentityKey::generate()));
     let cancelled = Arc::new(Notify::new());
     state().linking = Some(cancelled.clone());
     let linked = RUNTIME.block_on(async {
         tokio::select! {
-            linked = link_any(&attempts, &identity, &key) => linked,
-            () = cancelled.notified() => Ok(None),
+            result = tokio::time::timeout(Duration::from_secs(60), config.join(&invite)) => Some(result),
+            () = cancelled.notified() => None,
         }
     });
     state().linking = None;
-    let answer = match linked {
-        Ok(Some((attempt, database))) => {
-            run(async { Ok(database.close().await?) })?;
-            // Fails unless the directory is empty, and then the next line does as well.
-            let _ = std::fs::remove_dir(&directory);
-            std::fs::rename(attempt, &directory)?;
-            let configuration = configuration(&directory)?;
-            install(run(async { Ok(configuration.open().await?) })?)?;
-            Ok(json!({ "state": "ready" }))
-        }
-        Ok(None) => Ok(json!({ "state": "searching" })),
-        Err(LinkFailure::Lookup(error)) => {
-            Ok(json!({ "state": "searching", "problem": error.to_string() }))
-        }
-        Err(LinkFailure::Refused(error)) => Err(error),
+    let Some(result) = linked else {
+        return Ok(json!({ "state": "cancelled" }));
     };
-    // An abandoned attempt may still write there. `init` deletes the rest.
+    match result? {
+        Ok(database) => run(async { Ok(database.close().await?) })?,
+        // Rocky has enrolled and closed this replica. Opening it resumes the initial pull.
+        Err(error) if matches!(error.kind(), ErrorKind::JoinIncomplete { .. }) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let _ = std::fs::remove_dir(&directory);
+    std::fs::rename(attempt, &directory)?;
+    let config = configuration(&directory)?;
+    install(run(async { Ok(config.open().await?) })?)?;
     let _ = clear(&attempts);
-    answer
+    Ok(json!({ "state": "ready" }))
 }
 
-/// Holds one directory for each attempt to link. Rocky goes on with an attempt
-/// that we gave up, so the next one can't have the same directory, and neither
-/// can the database.
 fn attempts(directory: &Path) -> PathBuf {
     directory.with_added_extension("link")
-}
-
-enum LinkFailure {
-    /// Most likely there is no internet; worth another try.
-    Lookup(Failure),
-    /// Another device answered, and trying again won't help.
-    Refused(Failure),
-}
-
-/// The linked database and the attempt's directory that it is in.
-async fn link_any(
-    attempts: &Path,
-    identity: &Arc<dyn IdentityProvider>,
-    key: &RendezvousKey,
-) -> Result<Option<(PathBuf, Database)>, LinkFailure> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let mut refused = None;
-    for contact in key.contacts().await.map_err(LinkFailure::Lookup)? {
-        let attempt = attempts.join(NEXT.fetch_add(1, Ordering::Relaxed).to_string());
-        let configuration = configuration(&attempt)
-            .map_err(LinkFailure::Refused)?
-            .identity(identity.clone());
-        match link_through(&configuration, &contact).await {
-            Ok(Some(database)) => return Ok(Some((attempt, database))),
-            Ok(None) => {}
-            Err(error) => refused = Some(error),
-        }
-    }
-    match refused {
-        Some(error) => Err(LinkFailure::Refused(error.into())),
-        None => Ok(None),
-    }
-}
-
-/// How long an open device may take to answer. Phones suspend apps in the
-/// background, and rocky would wait for them indefinitely.
-const ANSWER: Duration = Duration::from_secs(10);
-/// How long it may take to send what a new device needs to start.
-const HANDOVER: Duration = Duration::from_secs(30);
-
-/// `None` if the device behind `contact` is not there anymore.
-async fn link_through(
-    configuration: &Configuration,
-    contact: &str,
-) -> Result<Option<Database>, rocky_sdk::Error> {
-    let gone = |error: &rocky_sdk::Error| {
-        error.retryable() || matches!(error.kind(), ErrorKind::Service(_))
-    };
-    let pending = match tokio::time::timeout(ANSWER, configuration.link(contact)).await {
-        Ok(Ok(pending)) => pending,
-        Ok(Err(error)) if !gone(&error) => return Err(error),
-        Ok(Err(_)) | Err(_) => return Ok(None),
-    };
-    let asked = Instant::now();
-    loop {
-        match tokio::time::timeout(HANDOVER, pending.confirm()).await {
-            Ok(Ok(database)) => return Ok(Some(database)),
-            // The other device approves within a moment, see `welcome`.
-            Ok(Err(error)) if *error.kind() == ErrorKind::Link(LinkError::NotApproved) => {
-                if asked.elapsed() > ANSWER {
-                    return Ok(None);
-                }
-                tokio::time::sleep(Duration::from_millis(300)).await;
-            }
-            Ok(Err(error)) if !gone(&error) => return Err(error),
-            Ok(Err(_)) | Err(_) => return Ok(None),
-        }
-    }
 }
 
 fn link_cancel() -> Result<Value, Failure> {
@@ -383,7 +275,6 @@ fn reset() -> Result<Value, Failure> {
 fn close() -> Result<Value, Failure> {
     let store = state().store.take();
     if let Some(store) = store {
-        store.welcome.abort();
         run(async { Ok(store.database.close().await?) })?;
     }
     Ok(Value::Null)
@@ -460,13 +351,6 @@ fn text<'a>(value: &'a Value, field: &str) -> Result<&'a str, Failure> {
     value[field]
         .as_str()
         .ok_or_else(|| format!("missing {field}").into())
-}
-
-fn secret(request: &Value) -> Result<[u8; 32], Failure> {
-    let bytes = HEXLOWER.decode(text(request, "secret")?.as_bytes())?;
-    bytes
-        .try_into()
-        .map_err(|_| "the secret must be 32 bytes".into())
 }
 
 fn params(value: &Value) -> Result<Vec<SqlValue>, Failure> {

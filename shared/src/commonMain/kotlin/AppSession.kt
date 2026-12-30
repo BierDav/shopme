@@ -4,31 +4,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import at.quickme.shopme.passkey.Passkeys
 import at.quickme.shopme.storage.Installation
-import at.quickme.shopme.storage.LinkResult
 import at.quickme.shopme.storage.RockyStore
 import at.quickme.shopme.storage.RowIds
 import at.quickme.shopme.storage.ShoppingListSync
+import io.github.bierdav.schmaeh.SchmaehStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import io.github.bierdav.schmaeh.SchmaehStorage
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
-/** What the platform provides: where the database lives, and passkeys where there are any. */
+/** What the platform provides: storage and a way to scan a QR code. */
 class Platform(
     /** A directory only the rocky database uses. */
     val dataDirectory: String,
-    /** `null` where the platform has no passkey API (desktop): the recovery phrase stands in. */
-    val passkeys: Passkeys?,
+    /** Returns the scanned payload, null on cancellation. */
+    val scanQr: suspend () -> String?,
     /** Keeps the downloaded translations. */
     val translations: SchmaehStorage,
+    val scanImage: Boolean = false,
 )
 
 @Composable
@@ -44,7 +47,9 @@ expect fun reduceMotion(): Boolean
  */
 object AppSession {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val lifecycle = Mutex()
     private var sync: Job? = null
+    private var synchronizer: ShoppingListSync? = null
     private var store: RockyStore? = null
 
     /** `null` until [start] answered. */
@@ -54,22 +59,16 @@ object AppSession {
     var list by mutableStateOf(ShoppingListState())
         private set
 
-    /** Whether [link] is looking for the other devices. */
     var linking by mutableStateOf(false)
         private set
-    private var cancelled = false
-
-    /** Why [link] can't look for them right now, such as without internet. */
-    var linkProblem by mutableStateOf<String?>(null)
-        private set
-
-    /** A recovery phrase to show once (desktop creation, or revealed with the passkey). */
-    var revealedPhrase by mutableStateOf<String?>(null)
 
     fun store(): RockyStore = checkNotNull(store) { "AppSession.start was not called" }
 
     /** Opens the database in [directory] if there is one. Idempotent. */
-    suspend fun start(directory: String): Installation {
+    suspend fun start(directory: String): Installation = lifecycle.withLock { open(directory) }
+
+    /** The activity and an Android AppFunction can both cold-start the process. */
+    private suspend fun open(directory: String): Installation {
         installation?.let { return it }
         val store = RockyStore(directory).also { store = it }
         val result = try {
@@ -84,62 +83,59 @@ object AppSession {
         return result
     }
 
-    /**
-     * Fetches the list of [secret]'s passkey from another device, as soon as one is open. False if
-     * [cancelLink] stopped it. It goes on while Android recreates the activity.
-     */
-    suspend fun link(secret: ByteArray): Boolean {
+    /** Continue enrollment even if Android recreates the activity during the first download. */
+    suspend fun link(code: String) {
+        check(!linking && installation == Installation.Empty)
         linking = true
-        cancelled = false
-        return scope.async {
+        scope.async {
             try {
-                while (!cancelled) {
-                    when (val result = store().link(secret)) {
-                        LinkResult.Linked -> {
-                            ready()
-                            return@async true
-                        }
-                        is LinkResult.NobodyThere -> linkProblem = result.problem
-                    }
-                    if (!cancelled) delay(1_000)
-                }
-                false
+                if (store().link(code)) ready()
             } finally {
                 linking = false
-                linkProblem = null
             }
         }.await()
     }
 
-    /** [linking] stays true until the search has ended, so that nothing else uses the directory before. */
-    suspend fun cancelLink() {
-        cancelled = true
-        store().cancelLink()
+    suspend fun cancelLink() = store().cancelLink()
+
+    suspend fun create() = lifecycle.withLock {
+        check(installation == Installation.Empty && !linking)
+        withContext(NonCancellable) {
+            store().create()
+            ready()
+        }
     }
 
     /** The database was created or linked on this device. */
-    fun ready() {
+    private fun ready() {
         installation = Installation.Ready
         startSync()
     }
 
     /** Deletes this device's copy; the other devices keep theirs. */
-    suspend fun reset() {
+    suspend fun reset() = lifecycle.withLock {
         sync?.cancelAndJoin()
         sync = null
+        synchronizer = null
         store().reset()
         list = ShoppingListState()
         installation = Installation.Empty
     }
 
+    /** Run on Main against the same list as the UI, even if the activity has never opened. */
+    suspend fun <T> withShoppingList(directory: String, edit: ShoppingListState.() -> T): T = lifecycle.withLock {
+        check(open(directory) == Installation.Ready) { "Open Shopme to set up your list first." }
+        checkNotNull(synchronizer).edit(edit)
+    }
+
     private fun startSync() {
         if (sync?.isActive == true) return
         val list = ShoppingListState().also { list = it }
-        val ids = RowIds()
+        val session = ShoppingListSync(store(), list, RowIds()).also { synchronizer = it }
         sync = scope.launch {
             while (true) {
                 try {
-                    ShoppingListSync(store(), list, ids).run()
+                    session.run()
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Throwable) {

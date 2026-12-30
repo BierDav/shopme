@@ -6,9 +6,16 @@ import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import at.quickme.shopme.passkey.AndroidPasskeys
-import java.io.File
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import io.github.bierdav.schmaeh.defaultStorage
+import java.io.File
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+
+val Context.shopmeDirectory: String get() = File(filesDir, "rocky").absolutePath
 
 @Composable
 actual fun rememberPlatform(): Platform {
@@ -16,12 +23,23 @@ actual fun rememberPlatform(): Platform {
     return remember(context) {
         val activity = context.findActivity()
         Platform(
-            dataDirectory = File(context.filesDir, "rocky").absolutePath,
-            // Credential Manager shows its sheets over an activity.
-            passkeys = AndroidPasskeys(activity),
+            dataDirectory = context.shopmeDirectory,
+            scanQr = { activity.scanCode() },
             translations = defaultStorage(context),
         )
     }
+}
+
+/** Google Play services owns the camera and returns just the scanned QR payload. */
+private suspend fun Activity.scanCode(): String? = suspendCancellableCoroutine { result ->
+    val options = GmsBarcodeScannerOptions.Builder()
+        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+        .enableAutoZoom()
+        .build()
+    GmsBarcodeScanning.getClient(this, options).startScan()
+        .addOnSuccessListener { result.resume(it.rawValue.orEmpty()) }
+        .addOnCanceledListener { result.resume(null) }
+        .addOnFailureListener { result.resumeWithException(it) }
 }
 
 private tailrec fun Context.findActivity(): Activity = when (this) {

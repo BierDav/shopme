@@ -47,6 +47,8 @@
             <string>UIInterfaceOrientationLandscapeLeft</string>
             <string>UIInterfaceOrientationLandscapeRight</string>
         </array>
+        <key>NSCameraUsageDescription</key>
+        <string>Shopme scans the QR code on your other device to link your shopping list.</string>
         <key>NSLocalNetworkUsageDescription</key>
         <string>Shopme syncs your list directly with your other devices on this network.</string>
         <key>CADisableMinimumFrameDurationOnPhone</key>

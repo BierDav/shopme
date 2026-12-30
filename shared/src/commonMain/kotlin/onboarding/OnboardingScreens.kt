@@ -1,11 +1,14 @@
 package at.quickme.shopme.onboarding
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,189 +18,138 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.dp
 import at.quickme.shopme.AppSession
 import at.quickme.shopme.Platform
-import at.quickme.shopme.hiddenInReplays
-import at.quickme.shopme.storage.Installation
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import at.quickme.shopme.resources.Res
 import at.quickme.shopme.resources.broken_text
 import at.quickme.shopme.resources.broken_title
 import at.quickme.shopme.resources.cancel
-import at.quickme.shopme.resources.checking_phrase
-import at.quickme.shopme.resources.continue_sign_in
-import at.quickme.shopme.resources.create_list
-import at.quickme.shopme.resources.create_list_passkey
-import at.quickme.shopme.resources.creating_list
-import at.quickme.shopme.resources.creating_passkey
-import at.quickme.shopme.resources.have_list
-import at.quickme.shopme.resources.phrase_label
+import at.quickme.shopme.resources.create_failed
+import at.quickme.shopme.resources.get_started
+import at.quickme.shopme.resources.invalid_code
+import at.quickme.shopme.resources.link_failed
+import at.quickme.shopme.resources.linking
 import at.quickme.shopme.resources.reset_device
-import at.quickme.shopme.resources.search_late_passkey
-import at.quickme.shopme.resources.search_late_phrase
-import at.quickme.shopme.resources.search_offline
-import at.quickme.shopme.resources.searching
-import at.quickme.shopme.resources.sign_in_passkey
-import at.quickme.shopme.resources.sign_in_phrase
-import at.quickme.shopme.resources.sign_in_searching
-import at.quickme.shopme.resources.sign_in_title
-import at.quickme.shopme.resources.sign_in_with_passkey
-import at.quickme.shopme.resources.waiting_passkey
-import at.quickme.shopme.resources.welcome_passkey
-import at.quickme.shopme.resources.welcome_phrase
+import at.quickme.shopme.resources.scan_failed
+import at.quickme.shopme.resources.scan_image
+import at.quickme.shopme.resources.scan_qr
+import at.quickme.shopme.resources.welcome_text
 import at.quickme.shopme.resources.welcome_title
+import at.quickme.shopme.storage.Installation
+import at.quickme.shopme.storage.StoreException
 import io.github.bierdav.schmaeh.compose.schmaehString
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 
-/** Shows nothing: [at.quickme.shopme.LaunchScreen] is in front of it. */
+/** The launch screen covers database startup. */
 @Composable
 fun StartingScreen(platform: Platform, onStarted: (Installation) -> Unit) {
     LaunchedEffect(Unit) { onStarted(AppSession.start(platform.dataDirectory)) }
 }
 
-/** First launch: create a new list with a new passkey, or join the list of another device. */
+/** Making the first list never requires pairing. Only the new device scans. */
 @Composable
-fun WelcomeScreen(platform: Platform, onCreated: (showPhrase: Boolean) -> Unit, onSignIn: () -> Unit) {
+fun WelcomeScreen(platform: Platform, onStarted: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Throwable?>(null) }
-    val passkeys = platform.passkeys
+    var failure by remember { mutableStateOf<StringResource?>(null) }
+    val linking = AppSession.linking
+    val ready = AppSession.installation == Installation.Ready
+    LaunchedEffect(ready) { if (ready) onStarted() }
 
     OnboardingLayout(
         title = schmaehString(Res.string.welcome_title),
-        subtitle = if (passkeys != null) schmaehString(Res.string.welcome_passkey) else schmaehString(Res.string.welcome_phrase),
-        wordmark = true,
+        subtitle = schmaehString(Res.string.welcome_text),
+        welcome = true,
     ) {
-        if (busy) {
-            Busy(if (passkeys != null) schmaehString(Res.string.creating_passkey) else schmaehString(Res.string.creating_list))
+        val button = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        if (linking) {
+            Busy(schmaehString(Res.string.linking))
+            OutlinedButton(onClick = { scope.launch { AppSession.cancelLink() } }, modifier = button) {
+                Text(schmaehString(Res.string.cancel))
+            }
         } else {
             Button(
+                enabled = !busy,
                 onClick = {
                     busy = true
-                    error = null
+                    failure = null
                     scope.launch {
                         try {
-                            val store = AppSession.store()
-                            val secret = passkeys?.register() ?: store.generateSecret()
-                            if (passkeys == null) AppSession.revealedPhrase = store.phrase(secret)
-                            store.create(secret)
-                            AppSession.ready()
-                            onCreated(passkeys == null)
-                        } catch (failure: CancellationException) {
-                            throw failure
-                        } catch (failure: Throwable) {
-                            AppSession.revealedPhrase = null
-                            error = failure
+                            AppSession.create()
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            failure = Res.string.create_failed
                         } finally {
                             busy = false
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (passkeys != null) schmaehString(Res.string.create_list_passkey) else schmaehString(Res.string.create_list)) }
-            OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) {
-                Text(schmaehString(Res.string.have_list))
-            }
-        }
-        ErrorText(error)
-    }
-}
-
-/**
- * Joins an existing list. The passkey (or, on desktop, the recovery phrase) is all it takes: this
- * device finds the others with it, and the first one that is open sends the list.
- */
-@Composable
-fun SignInScreen(
-    platform: Platform,
-    onLinked: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    var phrase by remember { mutableStateOf("") }
-    var authenticating by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Throwable?>(null) }
-    val passkeys = platform.passkeys
-    val searching = AppSession.linking
-
-    // Not from the click: the search may end after Android made a new activity.
-    val ready = AppSession.installation == Installation.Ready
-    LaunchedEffect(ready) { if (ready) onLinked() }
-
-    OnboardingLayout(
-        title = schmaehString(Res.string.sign_in_title),
-        subtitle = when {
-            searching -> schmaehString(Res.string.sign_in_searching)
-            passkeys != null -> schmaehString(Res.string.sign_in_passkey)
-            else -> schmaehString(Res.string.sign_in_phrase)
-        },
-        onBack = onBack.takeUnless { authenticating || searching },
-    ) {
-        if (passkeys == null && !searching) {
-            OutlinedTextField(
-                value = phrase,
-                onValueChange = { phrase = it },
-                label = { Text(schmaehString(Res.string.phrase_label)) },
-                minLines = 3,
-                enabled = !authenticating,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-                modifier = Modifier.fillMaxWidth().hiddenInReplays(),
-            )
-        }
-        if (searching) {
-            Busy(schmaehString(Res.string.searching))
-            SearchHint(AppSession.linkProblem, passkeys != null)
+                modifier = button,
+            ) { Text(schmaehString(Res.string.get_started)) }
             OutlinedButton(
-                onClick = { scope.launch { AppSession.cancelLink() } },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(schmaehString(Res.string.cancel)) }
-        } else if (authenticating) {
-            Busy(if (passkeys != null) schmaehString(Res.string.waiting_passkey) else schmaehString(Res.string.checking_phrase))
-        } else {
-            Button(
-                enabled = passkeys != null || phrase.isNotBlank(),
+                enabled = !busy,
                 onClick = {
-                    authenticating = true
-                    error = null
+                    busy = true
+                    failure = null
                     scope.launch {
                         try {
-                            val secret =
-                                passkeys?.authenticate() ?: AppSession.store().secretFromPhrase(phrase)
-                            AppSession.link(secret)
-                        } catch (failure: CancellationException) {
-                            throw failure
-                        } catch (failure: Throwable) {
-                            error = failure
+                            val code = platform.scanQr() ?: return@launch
+                            if (code.isEmpty()) {
+                                failure = Res.string.scan_failed
+                            } else if (!code.startsWith("shopme:1:rocky://invite/") || code.length > 3000) {
+                                failure = Res.string.invalid_code
+                            } else {
+                                AppSession.link(code)
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: StoreException) {
+                            failure = Res.string.link_failed
+                        } catch (_: Exception) {
+                            failure = Res.string.scan_failed
                         } finally {
-                            authenticating = false
+                            busy = false
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (passkeys != null) schmaehString(Res.string.sign_in_with_passkey) else schmaehString(Res.string.continue_sign_in)) }
+                modifier = button,
+            ) {
+                ScanIcon()
+                Spacer(Modifier.size(10.dp))
+                Text(schmaehString(if (platform.scanImage) Res.string.scan_image else Res.string.scan_qr))
+            }
         }
-        ErrorText(error)
+        ErrorText(failure?.let { schmaehString(it) })
     }
 }
 
-/** What to check if the other device is not found within a moment. */
+/** A smiling face inside the viewfinder, like the grocery bag. */
 @Composable
-private fun SearchHint(problem: String?, passkey: Boolean) {
-    var late by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(20.seconds)
-        late = true
-    }
-    if (problem != null) {
-        ErrorText(schmaehString(Res.string.search_offline, problem))
-    } else if (late) {
-        Text(
-            if (passkey) schmaehString(Res.string.search_late_passkey) else schmaehString(Res.string.search_late_phrase),
-            style = MaterialTheme.typography.bodyMedium,
-        )
+internal fun ScanIcon() {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(23.dp)) {
+        scale(size.width / 24f, Offset.Zero) {
+            repeat(4) { i ->
+                rotate(i * 90f, Offset(12f, 12f)) {
+                    drawLine(color, Offset(3f, 8f), Offset(3f, 5f), 2f, StrokeCap.Round)
+                    drawArc(color, 180f, 90f, false, Offset(3f, 3f), Size(4f, 4f), style = Stroke(2f))
+                    drawLine(color, Offset(5f, 3f), Offset(8f, 3f), 2f, StrokeCap.Round)
+                }
+            }
+            drawCircle(color, 1.25f, Offset(9f, 10f))
+            drawCircle(color, 1.25f, Offset(15f, 10f))
+            drawArc(color, 20f, 140f, false, Offset(8f, 9f), Size(8f, 7f), style = Stroke(1.8f, cap = StrokeCap.Round))
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "shopme-store"
-description = "shopme's storage layer: one rocky database per device, opened by one passkey"
+description = "shopme's storage layer: one rocky database per device, linked by QR code"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
@@ -13,20 +13,12 @@ publish = false
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
-rocky-sdk = "=0.1.0-beta.42"
-rocky-iroh = "=0.1.0-beta.42"
-# Only for `key_bytes`: the SDK builds a root key from a phrase, a passkey yields bytes.
-rocky-credentials = "=0.1.0-beta.42"
+rocky-sdk = "=0.1.0-beta.45"
+rocky-iroh = "=0.1.0-beta.45"
+qrcode = { version = "0.14.1", default-features = false }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
 data-encoding = "2"
-# How devices of one passkey find each other, see rendezvous.rs.
-iroh-dns = "1"
-n0-error = "1"
-chacha20poly1305 = "0.11"
-blake3 = "1"
-miniz_oxide = "0.8"
-rand = "0.10"
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 jni = { version = "0.21", default-features = false }
@@ -42,4 +34,4 @@ panic = "unwind"
 # iroh's netdev does not build for iOS with current versions of libc. rocky carries a fixed copy
 # and asks apps for iOS to use it; keep the tag in step with the version of rocky-sdk.
 [patch.crates-io]
-netdev = { git = "https://github.com/BierDav/rocky", tag = "v0.1.0-beta.42" }
+netdev = { git = "https://github.com/BierDav/rocky", tag = "v0.1.0-beta.45" }
