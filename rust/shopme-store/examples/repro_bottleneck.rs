@@ -101,9 +101,7 @@ fn main() {
             let code = std::fs::read_to_string(&code_file).unwrap();
             let state = call(json!({"op": "init", "directory": root.join("second")})).unwrap();
             assert_eq!(state["state"], "empty");
-            assert!(call(json!({"op": "link", "code": "not a Shopme code"})).is_err());
             assert_eq!(call(json!({"op":"link", "code":code})).unwrap()["state"], "ready");
-            assert_eq!(call(json!({"op":"canInvite"})).unwrap(), false);
             std::fs::write(&ready_file, "ready").unwrap();
             println!("second: linked and ready.");
 

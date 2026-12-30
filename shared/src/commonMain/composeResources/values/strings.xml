@@ -34,8 +34,8 @@
 
     <!-- The database can't be opened -->
     <string name="broken_title">Shopme can’t open its data</string>
-    <string name="broken_text">Shopme can’t read the list on this device. Resetting deletes this copy. You can scan a new code if another admin device has the list.</string>
-    <string name="reset_device">Reset this device</string>
+    <string name="broken_text">Lists from the previous version can’t be upgraded. Deleting this copy permanently removes the list from this device. You can then start a new list or scan a QR code from an updated device.</string>
+    <string name="reset_device">Delete local copy</string>
 
     <!-- Devices -->
     <string name="devices_title">Devices</string>

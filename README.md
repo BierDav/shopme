@@ -34,13 +34,15 @@ Central. The first build downloads their releases from GitHub, in the versions t
 ### Android assistants
 
 On Android 16 and later, Shopme exposes eight Android AppFunctions to authorized assistants such as
-Gemini. Availability depends on the device and assistant. Open Shopme once to create or link a list.
+Gemini. Gemini requires [Connected Apps developer preview registration](https://developer.android.com/ai/appfunctions).
+Until publication, only listed testers can use it. Open Shopme once to create or link a list.
 Try “Add pears and two lemons to Fruit in Shopme” or “Move Bakery above Fruit in Shopme”.
 
 The assistant can read the list, create groups, add groceries, rename rows, check or uncheck them,
 move items, reorder groups with their contents and delete specific rows. The list supplies current
 row IDs so two items with the same name can be edited separately. Removing a group requires the IDs
-of all its items. Checks are local to the device and other edits sync. Device pairing stays in the app under **⋮ → Devices**.
+of all its items. Checks are local to the device and last until the app process restarts. Other edits
+sync. Device pairing stays in the app under **⋮ → Devices**.
 
 ### Hot reload
 
@@ -130,8 +132,12 @@ can edit the list but cannot invite others. Removing the last administrator prev
 
 Android uses Google Code Scanner through Google Play services. iOS uses VisionKit. Desktop uses
 ZXing to read an image locally. The code includes the invitation and contact routes. The scanning
-device generates its own identity and enrolls directly with the issuer. Already connected devices
-continue using their existing local database and credentials.
+device generates its own identity and enrolls directly with the issuer.
+
+**Upgrading from Rocky beta.42** requires starting over. Rocky beta.45 cannot open a beta.42
+database or sync with older devices. Save any items you need before updating. Update all devices,
+choose **Delete local copy** on each one, then start a new list on one device and pair the others
+by QR code. Deleting a local copy is permanent.
 
 **Sync.** rocky syncs live over [iroh](https://www.iroh.computer): commits go out as they happen, and the devices
 of a database find each other.

@@ -1,5 +1,6 @@
 package at.quickme.shopme.storage
 
+import androidx.compose.runtime.snapshots.Snapshot
 import at.quickme.shopme.ListEdits
 import at.quickme.shopme.ShoppingListState
 import at.quickme.shopme.decodeQr
@@ -11,11 +12,40 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.jsonPrimitive
 
 /** Against a real database, through the Rust library. */
 class ShoppingListSyncTest {
+    @Test
+    fun droppingStillRequestsASaveWhenTheMovePrecedesTheDragFlag() = runBlocking {
+        val list = ShoppingListState()
+        ListEdits(list).createGroup("Fruit", listOf("Pears", "Grapes"))
+        val saves = mutableListOf<List<String>>()
+        val observer = launch(start = CoroutineStart.UNDISPATCHED) {
+            list.recordsToSave().collect { rows -> saves += rows.map { it.text } }
+        }
+        suspend fun publish() {
+            Snapshot.sendApplyNotifications()
+            yield()
+        }
+        // The row moves under the finger before Compose reports that the drag started.
+        list.move(list.entries.last().id, list.entries[1].id)
+        publish()
+        list.dragging = true
+        publish()
+        // The delayed write was skipped during the drag. Releasing must request another.
+        saves.clear()
+        list.dragging = false
+        publish()
+        observer.cancelAndJoin()
+        assertEquals(listOf(listOf("Fruit", "Grapes", "Pears")), saves)
+    }
+
     @OptIn(ExperimentalPathApi::class)
     @Test
     fun qrInvitationIsReadableAndRevocable() = runBlocking {
@@ -45,7 +75,6 @@ class ShoppingListSyncTest {
             directory.deleteRecursively()
         }
     }
-
 
     @OptIn(ExperimentalPathApi::class)
     @Test

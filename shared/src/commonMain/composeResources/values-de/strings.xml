@@ -5,7 +5,7 @@
     <string name="add_group">Gruppe hinzufügen</string>
     <string name="add_item">Artikel hinzufügen</string>
     <string name="back">Zurück</string>
-    <string name="broken_text">Shopme kann die Liste auf diesem Gerät nicht lesen. Beim Zurücksetzen wird diese Kopie gelöscht. Du kannst einen neuen Code scannen, wenn ein anderes Gerät mit Adminrechten die Liste hat.</string>
+    <string name="broken_text">Listen aus der vorherigen Version lassen sich nicht übernehmen. Wenn du diese Kopie löschst, wird die Liste dauerhaft von diesem Gerät entfernt. Danach kannst du eine neue Liste starten oder einen QR-Code von einem aktualisierten Gerät scannen.</string>
     <string name="broken_title">Shopme kann deine Liste nicht öffnen</string>
     <string name="cancel">Abbrechen</string>
     <string name="code_expired">Dieser Code ist abgelaufen. Zeige einen neuen an.</string>
@@ -35,7 +35,7 @@
     <string name="remove_text">Die Liste bleibt auf deinen anderen Geräten. Zum erneuten Verknüpfen brauchst du ein Gerät mit Adminrechten.</string>
     <string name="remove_title">Liste von diesem Gerät entfernen?</string>
     <string name="remove_warning">Nicht synchronisierte Änderungen gehen verloren. Ist dies dein einziges Gerät, ist die Liste endgültig weg. Ist es das letzte Gerät mit Adminrechten, kannst du keine weiteren Geräte hinzufügen.</string>
-    <string name="reset_device">Gerät zurücksetzen</string>
+    <string name="reset_device">Lokale Kopie löschen</string>
     <string name="scan_failed">Scannen fehlgeschlagen. Prüfe den Kamerazugriff oder versuche es mit einem schärferen Bild.</string>
     <string name="scan_image">QR-Code aus Bild scannen</string>
     <string name="scan_qr">QR-Code scannen</string>

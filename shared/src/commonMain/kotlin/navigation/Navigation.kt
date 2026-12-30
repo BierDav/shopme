@@ -87,6 +87,7 @@ fun ShopmeNavigation(platform: Platform) {
             }
         },
         popTransitionSpec = { pageTransition(distance, forward = false, reduced = reduced) },
+        predictivePopTransitionSpec = { pageTransition(distance, forward = false, reduced = reduced) },
         entryProvider = entryProvider {
             entry<Route.Starting>(metadata = mapOf(UNDER_LAUNCH_SCREEN to true)) {
                 StartingScreen(platform) { installation ->
