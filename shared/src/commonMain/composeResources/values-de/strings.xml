@@ -5,7 +5,7 @@
     <string name="add_group">Gruppe hinzufügen</string>
     <string name="add_item">Artikel hinzufügen</string>
     <string name="back">Zurück</string>
-    <string name="broken_text">Listen aus der vorherigen Version lassen sich nicht übernehmen. Wenn du diese Kopie löschst, wird die Liste dauerhaft von diesem Gerät entfernt. Danach kannst du eine neue Liste starten oder einen QR-Code von einem aktualisierten Gerät scannen.</string>
+    <string name="broken_text">Schließe alle anderen Shopme-Fenster und starte die App neu. Stammt die Liste aus der vorherigen Version, lässt sie sich nicht übernehmen. Wenn du die lokale Kopie löschst, wird die Liste dauerhaft von diesem Gerät entfernt. Danach kannst du eine neue Liste starten oder einen QR-Code von einem aktualisierten Gerät scannen.</string>
     <string name="broken_title">Shopme kann deine Liste nicht öffnen</string>
     <string name="cancel">Abbrechen</string>
     <string name="code_expired">Dieser Code ist abgelaufen. Zeige einen neuen an.</string>
