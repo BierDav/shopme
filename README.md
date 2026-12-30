@@ -29,7 +29,7 @@ Central. The first build downloads their releases from GitHub, in the versions t
 
 - Android app: `./gradlew :androidApp:installDebug`
 - Desktop app: `./gradlew :desktopApp:run`
-- iOS app: open `iosApp/module.xcodeproj` in Xcode
+- iOS app: open `iosApp/module.xcodeproj` in Xcode and choose your signing team for device builds
 
 ### Android assistants
 
@@ -88,7 +88,8 @@ cargo run --release --example link_smoke -- second /tmp/smoke
 ## Translations
 
 The texts are in English in [`strings.xml`](./shared/src/commonMain/composeResources/values/strings.xml).
-[Schmäh](https://schmaeh.quickme.at) translates them. The app asks it for the newest translations when it starts, so
+Builds use the bundled translations by default. To enable [Schmäh](https://github.com/BierDav/schmaeh),
+pass `-PschmaehUrl=https://translations.example.org` to Gradle. The app checks for translations at startup, so
 a better wording needs no new version of the app. `values-de` holds the German texts from the time of the build, for
 the first start and without internet.
 
@@ -101,8 +102,10 @@ After you change an English text:
 
 ## Crash reports and recordings
 
-The apps report crashes to Sentry, and the phones also record what is on the screen. The recordings show how the app
-is used, not what is in the list: Android hides text, iOS masks list entries and both mask invitation codes
+Reporting is off by default. Supplying a Sentry DSN enables crash reports and, on phones, full-session screen recordings.
+Set the Gradle property `shopmeAndroidDsn`, the Xcode build setting `SHOPME_IOS_DSN` or the desktop runtime
+environment variable `SHOPME_DESKTOP_DSN` for the desired platform. Android hides text, iOS masks list entries
+and both mask invitation codes
 (`Modifier.hiddenInReplays()`, because Sentry cannot see the texts of Compose there). Use this modifier for everything
 that belongs to the user. Debug builds report as `development`.
 
@@ -164,8 +167,6 @@ Supported targets:
 - desktop: macOS arm64, Windows x64, Linux x64/arm64
 - Android: arm64-v8a
 - iOS: devices and the arm64 simulator
-
-For your own builds, replace the Sentry DSNs to send crash reports to your project.
 
 ### Trying sync on one machine
 

@@ -15,7 +15,7 @@ overdub { release = "1.0" } // the version in the stores
 compose.resources { packageOfResClass = "at.quickme.shopme.resources" }
 
 schmaeh {
-    baseUrl = "https://schmaeh.quickme.at"
+    baseUrl.set(providers.gradleProperty("schmaehUrl"))
     project = "shopme"
     packageName = "at.quickme.shopme.i18n"
 }

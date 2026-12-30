@@ -19,6 +19,7 @@ private val http by lazy { HttpClient() }
  */
 @Composable
 fun Translated(storage: SchmaehStorage, content: @Composable () -> Unit) {
+    if (SchmaehCatalog.BASE_URL.isBlank()) return content()
     val client = remember(storage) {
         val catalog = Catalog.parse(SchmaehCatalog.JSON)
         val config = SchmaehConfig(SchmaehCatalog.BASE_URL, SchmaehCatalog.PROJECT, SchmaehCatalog.CHANNEL, catalog)

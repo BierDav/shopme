@@ -22,15 +22,16 @@ import platform.darwin.dispatch_after
 import platform.darwin.dispatch_get_main_queue
 import platform.darwin.dispatch_time
 
-private const val DSN = "https://dc575f24a59bb430d4b36381f7d208fb@sentry.quickme.at/78"
-
 /** Sends crashes and recordings of the screen to Sentry. */
 fun startSentry() = sentry
 
+private val dsn = (NSBundle.mainBundle.objectForInfoDictionaryKey("ShopmeSentryDSN") as? String).orEmpty().trim()
+
 @OptIn(ExperimentalNativeApi::class)
 private val sentry by lazy {
+    if (dsn.isEmpty()) return@lazy Unit
     Sentry.init {
-        it.dsn = DSN
+        it.dsn = dsn
         it.environment = if (kotlin.native.Platform.isDebugBinary) "development" else "production"
         // Sentry records nothing without a release, and this SDK doesn't name one.
         val app = NSBundle.mainBundle
@@ -49,7 +50,7 @@ private val sentry by lazy {
  * text, which Sentry covers in its recordings.
  */
 @OptIn(ExperimentalForeignApi::class)
-actual fun Modifier.hiddenInReplays(): Modifier = composed {
+actual fun Modifier.hiddenInReplays(): Modifier = if (dsn.isEmpty()) this else composed {
     val root = LocalUIViewController.current.view
     val density = LocalDensity.current.density
     val cover = remember { UIView().apply { userInteractionEnabled = false } }

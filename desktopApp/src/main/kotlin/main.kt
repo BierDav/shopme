@@ -7,11 +7,10 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import io.sentry.Sentry
 
-private const val SENTRY_DSN = "https://68829b161ff0fae5c10f31df3189dd61@sentry.quickme.at/79"
-
 fun main() {
-    Sentry.init {
-        it.dsn = SENTRY_DSN
+    val dsn = System.getenv("SHOPME_DESKTOP_DSN").orEmpty().trim()
+    if (dsn.isNotEmpty()) Sentry.init {
+        it.dsn = dsn
         // Only a packaged app knows its version.
         it.environment = if (System.getProperty("jpackage.app-version") == null) "development" else "production"
     }

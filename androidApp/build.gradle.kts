@@ -7,7 +7,11 @@ plugins {
 android {
     namespace = "at.quickme.shopme"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
+    buildFeatures { buildConfig = true }
     defaultConfig {
+        val dsn = providers.gradleProperty("shopmeAndroidDsn").orNull.orEmpty().trim()
+        require(dsn.none { it == '"' || it == '\\' || it.isWhitespace() }) { "Invalid shopmeAndroidDsn" }
+        buildConfigField("String", "SENTRY_DSN", "\"$dsn\"")
         applicationId = "at.quickme.shopme"
         minSdk = 26
         targetSdk = 37
