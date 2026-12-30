@@ -60,7 +60,7 @@ abstract class ShopmeAppFunctions : AppFunctionService() {
     suspend fun renameEntry(id: String, name: String) = access { ListEdits(this).rename(id, name) }
 
     /**
-     * Check or uncheck groceries on this device without deleting them.
+     * Check or uncheck groceries on this device without deleting them. Checks last until the app process restarts.
      * @param ids Item or group IDs. A group includes all its items.
      * @param checked True to check off, false to uncheck.
      */

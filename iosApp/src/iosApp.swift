@@ -1,5 +1,6 @@
 import KotlinModules
 import SwiftUI
+import Vision
 import VisionKit
 import AVFoundation
 

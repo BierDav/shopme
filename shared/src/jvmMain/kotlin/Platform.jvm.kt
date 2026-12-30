@@ -7,12 +7,14 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import io.github.bierdav.schmaeh.defaultStorage
+import java.awt.EventQueue
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /**
@@ -40,13 +42,23 @@ actual fun reduceMotion() = false
 
 /** A screenshot or photo of the invitation works on a computer without a camera. */
 private suspend fun scanImage(): String? {
-    val dialog = FileDialog(null as Frame?, "Shopme", FileDialog.LOAD)
-    val file = try {
-        dialog.isVisible = true
-        dialog.files.firstOrNull() ?: return null
-    } finally {
-        dialog.dispose()
-    }
+    // FileDialog runs a nested AWT event loop. Let Compose finish dispatching
+    // the click before starting it, or release events re-enter the coroutine.
+    val file = suspendCancellableCoroutine<File?> { result ->
+        EventQueue.invokeLater {
+            if (!result.isActive) return@invokeLater
+            result.resumeWith(runCatching {
+                val dialog = FileDialog(null as Frame?, "Shopme", FileDialog.LOAD)
+                result.invokeOnCancellation { EventQueue.invokeLater { dialog.dispose() } }
+                try {
+                    dialog.isVisible = true
+                    dialog.files.firstOrNull()
+                } finally {
+                    dialog.dispose()
+                }
+            })
+        }
+    } ?: return null
     return withContext(Dispatchers.IO) { decodeQr(ImageIO.read(file) ?: error("No image")) }
 }
 

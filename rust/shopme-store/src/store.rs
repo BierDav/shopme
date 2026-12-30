@@ -123,7 +123,7 @@ fn directory() -> Result<PathBuf, Failure> {
         .ok_or_else(|| "call init first".into())
 }
 
-/// Existing installations keep their database and enrollment on upgrade.
+/// Leave unreadable databases in place until the user chooses to reset.
 fn init(directory: &str) -> Result<Value, Failure> {
     let directory = PathBuf::from(directory);
     {
