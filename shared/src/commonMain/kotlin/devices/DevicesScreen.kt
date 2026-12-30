@@ -18,71 +18,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.quickme.shopme.AppSession
-import at.quickme.shopme.Platform
 import at.quickme.shopme.onboarding.ErrorText
 import at.quickme.shopme.onboarding.OnboardingLayout
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import at.quickme.shopme.resources.Res
-import at.quickme.shopme.resources.add_device
-import at.quickme.shopme.resources.add_device_passkey
-import at.quickme.shopme.resources.add_device_phrase
 import at.quickme.shopme.resources.cancel
 import at.quickme.shopme.resources.devices_title
-import at.quickme.shopme.resources.recovery_phrase
-import at.quickme.shopme.resources.recovery_phrase_text
 import at.quickme.shopme.resources.remove
 import at.quickme.shopme.resources.remove_list
 import at.quickme.shopme.resources.remove_text
 import at.quickme.shopme.resources.remove_title
 import at.quickme.shopme.resources.remove_warning
-import at.quickme.shopme.resources.show_recovery_phrase
 import at.quickme.shopme.resources.this_device
 import io.github.bierdav.schmaeh.compose.schmaehString
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
-/** How to add a device, the recovery phrase, and removing the list from here. */
+/** Add another device or remove this copy of the list. */
 @Composable
-fun DevicesScreen(platform: Platform, onShowPhrase: () -> Unit, onRemoved: () -> Unit, onBack: () -> Unit) {
+fun DevicesScreen(onRemoved: () -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val store = AppSession.store()
     var error by remember { mutableStateOf<Throwable?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
 
     OnboardingLayout(title = schmaehString(Res.string.devices_title), onBack = onBack) {
-        Text(schmaehString(Res.string.add_device), style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (platform.passkeys != null) schmaehString(Res.string.add_device_passkey)
-            else schmaehString(Res.string.add_device_phrase),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        ErrorText(error)
-
+        PairDevice(store)
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-        if (platform.passkeys != null) {
-            Text(schmaehString(Res.string.recovery_phrase), style = MaterialTheme.typography.titleMedium)
-            Text(
-                schmaehString(Res.string.recovery_phrase_text),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            OutlinedButton(
-                onClick = {
-                    scope.launch {
-                        try {
-                            AppSession.revealedPhrase = store.phrase(platform.passkeys.authenticate())
-                            onShowPhrase()
-                        } catch (failure: CancellationException) {
-                            throw failure
-                        } catch (failure: Throwable) {
-                            error = failure
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(schmaehString(Res.string.show_recovery_phrase)) }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        }
-
+        ErrorText(error)
         Text(schmaehString(Res.string.this_device), style = MaterialTheme.typography.titleMedium)
         Text(
             schmaehString(Res.string.remove_text),

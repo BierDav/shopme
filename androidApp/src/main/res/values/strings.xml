@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Shopme</string>
+    <string name="app_functions_description">Read and edit your Shopme shopping list, organize groups and check off groceries.</string>
 </resources>

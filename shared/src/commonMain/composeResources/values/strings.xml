@@ -8,6 +8,7 @@
     <string name="delete">Delete</string>
 
     <!-- The list -->
+    <string name="more_options">More options</string>
     <string name="add_group">Add group</string>
     <string name="add_item">Add item</string>
     <string name="group_name">Group name</string>
@@ -20,60 +21,38 @@
     <string name="unnamed_group">Unnamed group</string>
 
     <!-- First start -->
-    <string name="welcome_title">Welcome to Shopme</string>
-    <string name="welcome_passkey">Your shopping list, synced between your devices. There is no account: a passkey in your password manager unlocks your list on every device you use.</string>
-    <string name="welcome_phrase">Your shopping list, synced between your devices. There is no account: a recovery phrase unlocks your list on every device you use.</string>
-    <string name="creating_passkey">Creating your passkey and list…</string>
-    <string name="creating_list">Creating your list…</string>
-    <string name="create_list_passkey">Create a new list with a passkey</string>
-    <string name="create_list">Create a new list</string>
-    <string name="have_list">I already use Shopme on another device</string>
-
-    <!-- Using the list of another device -->
-    <string name="sign_in_title">Use your existing list</string>
-    <string name="sign_in_searching">Open Shopme on a device that has your list, and keep it open until the list is here. Both devices need the internet.</string>
-    <string name="sign_in_passkey">Sign in with the passkey you created for Shopme on your other device.</string>
-    <string name="sign_in_phrase">Enter the recovery phrase of your list. A phone that has the list shows it under Devices. A computer only showed it when you created the list there.</string>
-    <string name="phrase_label">Recovery phrase (24 words)</string>
-    <string name="searching">Looking for your other devices…</string>
-    <string name="waiting_passkey">Waiting for your passkey…</string>
-    <string name="checking_phrase">Checking the phrase…</string>
-    <string name="sign_in_with_passkey">Sign in with passkey</string>
-    <string name="continue_sign_in">Continue</string>
-    <string name="search_offline">Can’t look for your devices. Is this one online? (%1$s)</string>
-    <string name="search_late_passkey">Nothing found yet. Check that Shopme shows your list on the other device, and that you picked the passkey of that list.</string>
-    <string name="search_late_phrase">Nothing found yet. Check that Shopme shows your list on the other device, and that you entered the phrase of that list.</string>
+    <string name="welcome_title">One list for every aisle</string>
+    <string name="welcome_text">Start a list here, or scan the QR code on a device that already has your list.</string>
+    <string name="get_started">Get started</string>
+    <string name="scan_qr">Scan QR code</string>
+    <string name="scan_image">Scan QR code from image</string>
+    <string name="linking">Getting your shopping list…</string>
+    <string name="invalid_code">Scan a Shopme QR code from the Devices screen on your other device.</string>
+    <string name="link_failed">Couldn’t link this device. Keep Shopme open on the other device and scan a new code.</string>
+    <string name="scan_failed">Couldn’t scan the code. Check camera access or try a clearer image.</string>
+    <string name="create_failed">Couldn’t create the list. Check the free space on this device and try again.</string>
 
     <!-- The database can't be opened -->
     <string name="broken_title">Shopme can’t open its data</string>
-    <string name="broken_text">This device’s copy of your list can’t be opened. Your other devices still have it: reset this device and sign in again.</string>
-    <string name="reset_device">Reset this device</string>
+    <string name="broken_text">Close any other Shopme windows and restart the app. If this list is from the previous version, it can’t be upgraded. Deleting the local copy permanently removes it from this device. You can then start a new list or scan a QR code from an updated device.</string>
+    <string name="reset_device">Delete local copy</string>
 
     <!-- Devices -->
     <string name="devices_title">Devices</string>
     <string name="add_device">Add a device</string>
-    <string name="add_device_passkey">Install Shopme there, choose “I already use Shopme on another device” and sign in with your passkey. Keep Shopme open here until your list appears there.</string>
-    <string name="add_device_phrase">Install Shopme there, choose “I already use Shopme on another device” and sign in with your recovery phrase. Keep Shopme open here until your list appears there.</string>
-    <string name="recovery_phrase">Recovery phrase</string>
-    <string name="recovery_phrase_text">Your passkey unlocks your list. The recovery phrase is the same key in words: use it on devices without passkeys, such as the desktop app. Anyone who has it can read your list.</string>
-    <string name="show_recovery_phrase">Show recovery phrase</string>
+    <string name="invite_intro">Open Shopme on the new device and choose “Scan QR code”. Only show the code to someone who can edit your list.</string>
+    <string name="invite_admin">Use the device that created this list to add another device.</string>
+    <string name="show_code">Show QR code</string>
+    <string name="preparing_code">Preparing QR code…</string>
+    <string name="code_help">Scan this code in Shopme on the new device. It works once for five minutes. Keep this screen open.</string>
+    <string name="code_expired">This code has expired. Show a new one to try again.</string>
+    <string name="code_failed">Couldn’t show the QR code. Check your connection and try again.</string>
+    <string name="device_linked">Device linked. You can now edit the list together.</string>
     <string name="this_device">This device</string>
-    <string name="remove_text">Removing the list from this device keeps it on your other devices. You can sign in here again later.</string>
+    <string name="remove_text">Removing this copy keeps the list on your other devices. You’ll need an admin device to link again.</string>
     <string name="remove_list">Remove list from this device</string>
     <string name="remove_title">Remove list from this device?</string>
-    <string name="remove_warning">Changes this device hasn’t synced yet are lost. If this is your only device, the list is gone for good.</string>
+    <string name="remove_warning">Unsynced changes will be lost. If this is your only device, the list will be gone for good. If it’s the last admin device, you won’t be able to add new devices.</string>
     <string name="remove">Remove</string>
 
-    <!-- The recovery phrase -->
-    <string name="phrase_title">Your recovery phrase</string>
-    <string name="phrase_text">Write these 24 words down and keep them safe. They unlock your list on a new device. Anyone who has them can read your list, and Shopme can’t show them again without your passkey.</string>
-    <string name="phrase_empty">Nothing to show.</string>
-    <string name="phrase_done">I wrote it down</string>
-
-    <!-- Passkey problems -->
-    <string name="passkey_missing">No Shopme passkey found on this device or in your password manager.</string>
-    <string name="passkey_not_created">Could not create a passkey</string>
-    <string name="passkey_not_used">Could not use the passkey</string>
-    <string name="passkey_unsupported">This password manager can’t derive the key of your list (the PRF extension is missing). Use Google Password Manager, iCloud Keychain or another one that supports it.</string>
-    <string name="passkey_ios_version">Shopme needs iOS 18 or later for passkeys.</string>
 </resources>

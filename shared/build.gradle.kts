@@ -38,6 +38,7 @@ kotlin {
             implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(libs.androidx.lifecycle.viewmodel.compose)
             implementation(libs.compose.foundation)
+            implementation(libs.haze.blur)
             implementation(libs.compose.material3)
             implementation(libs.compose.resources)
             implementation(libs.compose.runtime)
@@ -50,15 +51,18 @@ kotlin {
         }
         commonTest.dependencies { implementation(kotlin("test")) }
         androidMain.dependencies {
-            implementation(libs.androidx.credentials)
-            implementation(libs.androidx.credentials.play.services)
+            implementation(libs.google.code.scanner)
+            implementation(libs.sentry.replay)
             implementation(libs.ktor.client.okhttp)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
             implementation(libs.sentry.multiplatform)
         }
-        jvmMain.dependencies { implementation(libs.ktor.client.okhttp) }
+        jvmMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.zxing.core)
+        }
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.compose.ui.test)

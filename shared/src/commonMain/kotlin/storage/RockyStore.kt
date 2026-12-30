@@ -31,11 +31,8 @@ sealed interface Installation {
     data class Broken(val error: String) : Installation
 }
 
-sealed interface LinkResult {
-    data object Linked : LinkResult
-    /** No device with the list is open now. [problem] says why they could not be looked up, if so. */
-    data class NobodyThere(val problem: String?) : LinkResult
-}
+/** QR pixels are sensitive. Keep them out of saved state, logs and replays. */
+class Invitation(val id: String, val size: Int, val modules: String)
 
 /** The id rocky gave a row, in hex. SQL parameters and results carry it as a blob. */
 @JvmInline
@@ -49,14 +46,6 @@ data class Statement(val sql: String, val params: List<Any?> = emptyList(), val 
 
 data class QueryResult(val columns: List<String>, val rows: List<List<JsonElement>>)
 
-/**
- * The device's rocky database, in the narrow model shopme uses: one passkey is one identity is
- * one database, and every device is a trusted, full node of that identity.
- *
- * The passkey's PRF output (32 bytes) is the database's root secret; rocky derives the owner
- * identity from it and never stores either. A first device creates the database with it; every
- * other device finds the first one and links into the same identity with nothing but it.
- */
 class RockyStore(private val directory: String) {
     suspend fun init(): Installation {
         val state = call("init") { put("directory", directory) }.jsonObject
@@ -67,20 +56,25 @@ class RockyStore(private val directory: String) {
         }
     }
 
-    /** A new database whose root is [secret]; this device becomes its first node. */
-    suspend fun create(secret: ByteArray) {
-        call("create") { put("secret", secret.toHex()) }
+    suspend fun create() {
+        call("create")
     }
 
-    /**
-     * Looks once for the other devices of [secret]'s identity and links through the first that
-     * answers.
-     */
-    suspend fun link(secret: ByteArray): LinkResult {
-        val result = call("link") { put("secret", secret.toHex()) }.jsonObject
-        return if (result.text("state") == "ready") LinkResult.Linked
-        else LinkResult.NobodyThere(result.text("problem").ifEmpty { null })
+    suspend fun canInvite() = call("canInvite").jsonPrimitive.content.toBoolean()
+
+    suspend fun invite(): Invitation {
+        val ticket = call("invite").jsonObject
+        return Invitation(ticket.text("id"), ticket.text("size").toInt(), ticket.text("modules"))
     }
+
+    suspend fun invitationStatus(id: String) = call("invitationStatus") { put("id", id) }.jsonPrimitive.content
+
+    suspend fun cancelInvitation(id: String) {
+        call("cancelInvitation") { put("id", id) }
+    }
+
+    suspend fun link(code: String): Boolean =
+        call("link") { put("code", code) }.jsonObject.text("state") == "ready"
 
     /** Makes a [link] in progress return. */
     suspend fun cancelLink() {
@@ -91,16 +85,6 @@ class RockyStore(private val directory: String) {
     suspend fun reset() {
         call("reset")
     }
-
-    /** The 24-word recovery phrase of a root secret. */
-    suspend fun phrase(secret: ByteArray): String =
-        call("phrase") { put("secret", secret.toHex()) }.jsonPrimitive.content
-
-    suspend fun secretFromPhrase(phrase: String): ByteArray =
-        call("secretFromPhrase") { put("phrase", phrase.trim()) }.jsonPrimitive.content.hexToByteArray()
-
-    /** A fresh random root secret, for platforms without passkeys. */
-    suspend fun generateSecret(): ByteArray = call("generateSecret").jsonPrimitive.content.hexToByteArray()
 
     suspend fun query(sql: String, params: List<Any?> = emptyList()): QueryResult {
         val result = call("query") {
@@ -177,5 +161,3 @@ private fun List<Any?>.toJson() = JsonArray(
         }
     },
 )
-
-private fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
