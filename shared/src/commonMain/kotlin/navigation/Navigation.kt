@@ -5,22 +5,24 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import androidx.navigation3.ui.defaultTransitionSpec
 import androidx.savedstate.serialization.SavedStateConfiguration
 import at.quickme.shopme.AppSession
 import at.quickme.shopme.Platform
 import at.quickme.shopme.devices.DevicesScreen
-import at.quickme.shopme.devices.RecoveryPhraseScreen
 import at.quickme.shopme.list.ShoppingListScreen
 import at.quickme.shopme.onboarding.BrokenScreen
-import at.quickme.shopme.onboarding.SignInScreen
 import at.quickme.shopme.onboarding.StartingScreen
 import at.quickme.shopme.onboarding.WelcomeScreen
+import at.quickme.shopme.reduceMotion
 import at.quickme.shopme.storage.Installation
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -36,14 +38,11 @@ sealed interface Route : NavKey {
 
     // Onboarding
     @Serializable data object Welcome : Route
-    @Serializable data object SignIn : Route
     @Serializable data class Broken(val error: String) : Route
 
     // Signed in
     @Serializable data object ShoppingList : Route
     @Serializable data object Devices : Route
-    /** Shows [AppSession.revealedPhrase]; never carries the phrase itself, which would be saved. */
-    @Serializable data class RecoveryPhrase(val afterCreate: Boolean) : Route
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -73,18 +72,21 @@ fun ShopmeNavigation(platform: Platform) {
         }
     }
 
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    val distance = with(LocalDensity.current) { 96.dp.roundToPx() } * direction
+    val reduced = reduceMotion()
     NavDisplay(
         backStack = backStack,
-        // The search for the other devices has its own way out, which stops it.
-        onBack = { if (backStack.size > 1 && !AppSession.linking) backStack.removeAt(backStack.lastIndex) },
+        onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
         // The launch screen opens up whatever comes next, so that must not move in as well.
         transitionSpec = {
-            if (UNDER_LAUNCH_SCREEN in initialState.metadata) {
+            if (reduced || UNDER_LAUNCH_SCREEN in initialState.metadata) {
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
-                defaultTransitionSpec<NavKey>()()
+                pageTransition(distance, forward = true)
             }
         },
+        popTransitionSpec = { pageTransition(distance, forward = false, reduced = reduced) },
         entryProvider = entryProvider {
             entry<Route.Starting>(metadata = mapOf(UNDER_LAUNCH_SCREEN to true)) {
                 StartingScreen(platform) { installation ->
@@ -98,20 +100,7 @@ fun ShopmeNavigation(platform: Platform) {
                 }
             }
             entry<Route.Welcome> {
-                WelcomeScreen(
-                    platform = platform,
-                    onCreated = { showPhrase ->
-                        backStack.resetTo(if (showPhrase) Route.RecoveryPhrase(afterCreate = true) else Route.ShoppingList)
-                    },
-                    onSignIn = { backStack.add(Route.SignIn) },
-                )
-            }
-            entry<Route.SignIn> {
-                SignInScreen(
-                    platform = platform,
-                    onLinked = { backStack.resetTo(Route.ShoppingList) },
-                    onBack = { backStack.removeAt(backStack.lastIndex) },
-                )
+                WelcomeScreen(platform) { backStack.resetTo(Route.ShoppingList) }
             }
             entry<Route.Broken> { route ->
                 BrokenScreen(route.error, onReset = { backStack.resetTo(Route.Welcome) })
@@ -121,19 +110,8 @@ fun ShopmeNavigation(platform: Platform) {
             }
             entry<Route.Devices> {
                 DevicesScreen(
-                    platform = platform,
-                    onShowPhrase = { backStack.add(Route.RecoveryPhrase(afterCreate = false)) },
                     onRemoved = { backStack.resetTo(Route.Welcome) },
                     onBack = { backStack.removeAt(backStack.lastIndex) },
-                )
-            }
-            entry<Route.RecoveryPhrase> { route ->
-                RecoveryPhraseScreen(
-                    onDone = {
-                        AppSession.revealedPhrase = null
-                        if (route.afterCreate) backStack.resetTo(Route.ShoppingList)
-                        else backStack.removeAt(backStack.lastIndex)
-                    },
                 )
             }
         },

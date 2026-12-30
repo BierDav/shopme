@@ -69,7 +69,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,7 +95,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -146,9 +144,7 @@ fun App() {
     ShopmeTheme {
         Surface(Modifier.fillMaxSize()) {
             val platform = rememberPlatform()
-            Box(Modifier.graphicsLayer { alpha = Launch.contentAlpha }) {
-                Translated(platform.translations) { ShopmeNavigation(platform) }
-            }
+            Translated(platform.translations) { ShopmeNavigation(platform) }
             LaunchScreen()
         }
     }
@@ -202,6 +198,11 @@ fun ShoppingList(
     // Storage holds off writing while a row is dragged; it writes the drop.
     LaunchedEffect(dragDrop.draggingKey) { state.dragging = dragDrop.draggingKey != null }
     var confirmDelete by remember { mutableStateOf(false) }
+    fun deleteSelection() {
+        if (!state.hasSelection) return
+        state.deleteChecked()
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+    }
 
     var scrollingWithKeyboard by remember { mutableStateOf(false) }
     // Height of the fully open keyboard, captured outside of scroll gestures.
@@ -457,7 +458,7 @@ fun ShoppingList(
             ExtendedFloatingActionButton(
                 onClick = {
                     focusManager.clearFocus()
-                    if (state.checkedGroups.isNotEmpty()) confirmDelete = true else state.deleteChecked()
+                    if (state.checkedGroups.isNotEmpty()) confirmDelete = true else deleteSelection()
                 },
                 icon = { TrashIcon(MaterialTheme.colorScheme.onErrorContainer) },
                 text = { Text(if (count > 0) schmaehString(Res.string.delete_count, count) else schmaehString(Res.string.delete)) },
@@ -481,7 +482,7 @@ fun ShoppingList(
             text = { Text(schmaehString(Res.string.delete_groups_text, names), Modifier.hiddenInReplays()) },
             confirmButton = {
                 TextButton(onClick = {
-                    state.deleteChecked()
+                    deleteSelection()
                     confirmDelete = false
                 }) { Text(schmaehString(Res.string.delete)) }
             },
@@ -549,6 +550,7 @@ private fun EntryRow(
             is Item -> state.toggleItem(entry)
             is Group -> state.toggleGroup(entry)
         }
+        haptics.performHapticFeedback(if (entry.checked) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
     }
 
     val baseStyle = if (isGroup) groupStyle() else itemStyle()
@@ -652,7 +654,7 @@ private fun EntryRow(
                 contentAlignment = Alignment.Center,
             ) {
                 if (draft) PlusIcon(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                else TriStateCheckbox(checkState, onClick = null)
+                else ShoppingCheck(checkState)
             }
         }
 
@@ -705,7 +707,7 @@ private fun EntryRow(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!draft) DragHandle(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                if (!draft) DragHandle(dragDrop.draggingKey == entry.id)
             }
         }
     }
@@ -744,17 +746,6 @@ private fun InlineTextField(
         },
         modifier = modifier,
     )
-}
-
-@Composable
-private fun DragHandle(color: Color) {
-    Canvas(Modifier.size(16.dp, 12.dp)) {
-        val stroke = 2.dp.toPx()
-        for (i in 0..2) {
-            val y = stroke / 2 + i * (size.height - stroke) / 2
-            drawLine(color, Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Round)
-        }
-    }
 }
 
 @Composable

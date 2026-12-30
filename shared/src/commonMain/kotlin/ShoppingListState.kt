@@ -201,8 +201,24 @@ class ShoppingListState {
                 is Item -> inCheckedGroup || entry.checked
             }
         }
+        removeEntries(doomed)
+    }
+
+    internal fun removeEntries(doomed: Set<Entry>) {
         entries.removeAll { it in doomed }
         doomed.filterIsInstance<Group>().forEach { itemDrafts.remove(it.id) }
+    }
+
+    /** Insert new entries or move an existing block, keeping drafts and focused fields alive. */
+    internal fun placeBefore(block: List<Entry>, before: Entry?) {
+        val moved = block.toSet()
+        entries.removeAll { it in moved }
+        val start = before?.let { entries.indexOf(it) } ?: entries.size
+        block.forEachIndexed { offset, entry ->
+            entry.position = keyAt(start + offset, entry)
+            entries.add(start + offset, entry)
+            if (entry is Group && entry.id !in itemDrafts) itemDrafts[entry.id] = Item(newId(), "")
+        }
     }
 
     /** Removing the first group would leave its items without a header, so that is refused. */
@@ -281,7 +297,7 @@ class ShoppingListState {
     }
 }
 
-private fun Entry.setText(value: String) {
+internal fun Entry.setText(value: String) {
     if (text.text.toString() != value) text.edit { replace(0, length, value) }
 }
 

@@ -1,6 +1,5 @@
-//! Two installations of one identity, in two processes, over the real
-//! network: the first creates the database, the second links into it with
-//! nothing but the same root secret, and each sees the other's writes.
+//! Two processes exercise the same single-use invitation a QR scan supplies.
+//! The private test directory takes the place of the two devices' cameras.
 //!
 //! ```sh
 //! cargo run --release --example link_smoke -- first  /tmp/smoke &
@@ -44,22 +43,21 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let role = args.next().expect("first | second");
     let root = PathBuf::from(args.next().expect("work directory"));
-    // Stands in for the passkey, which the user has on both devices.
-    let secret_file = root.join("secret");
+    let code_file = root.join("invitation");
     match role.as_str() {
         "first" => {
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(&root).unwrap();
             let state = call(json!({"op": "init", "directory": root.join("first")})).unwrap();
             assert_eq!(state["state"], "empty");
-            let secret = call(json!({"op": "generateSecret"})).unwrap();
-            call(json!({"op": "create", "secret": secret})).unwrap();
+            call(json!({"op":"create"})).unwrap();
             insert("from first", "V1");
-            // Like after a restart of the app: from here on the secret is not in memory.
-            call(json!({"op": "close"})).unwrap();
-            let state = call(json!({"op": "init", "directory": root.join("first")})).unwrap();
+            call(json!({"op":"close"})).unwrap();
+            let state = call(json!({"op":"init", "directory": root.join("first")})).unwrap();
             assert_eq!(state["state"], "ready");
-            std::fs::write(&secret_file, secret.as_str().unwrap()).unwrap();
+            let ticket = call(json!({"op":"invite"})).unwrap();
+            std::fs::write(root.join("pending"), ticket["code"].as_str().unwrap()).unwrap();
+            std::fs::rename(root.join("pending"), &code_file).unwrap();
             println!("first: created");
             wait_for("the second device's entry", Duration::from_secs(120), || {
                 texts().contains(&"from second".to_owned())
@@ -71,16 +69,13 @@ fn main() {
             call(json!({"op": "close"})).unwrap();
         }
         "second" => {
-            wait_for("the secret", Duration::from_secs(300), || secret_file.exists());
-            let secret = std::fs::read_to_string(&secret_file).unwrap();
+            wait_for("the invitation", Duration::from_secs(300), || code_file.exists());
+            let code = std::fs::read_to_string(&code_file).unwrap();
             let state = call(json!({"op": "init", "directory": root.join("second")})).unwrap();
             assert_eq!(state["state"], "empty");
-            // Another passkey finds nobody.
-            let other = call(json!({"op": "generateSecret"})).unwrap();
-            assert_eq!(call(json!({"op": "link", "secret": other})).unwrap()["state"], "searching");
-            wait_for("linked with the secret alone", Duration::from_secs(90), || {
-                call(json!({"op": "link", "secret": secret})).unwrap()["state"] == "ready"
-            });
+            assert!(call(json!({"op": "link", "code": "not a Shopme code"})).is_err());
+            assert_eq!(call(json!({"op":"link", "code":code})).unwrap()["state"], "ready");
+            assert_eq!(call(json!({"op":"canInvite"})).unwrap(), false);
             wait_for("the first device's entry", Duration::from_secs(120), || {
                 texts().contains(&"from first".to_owned())
             });

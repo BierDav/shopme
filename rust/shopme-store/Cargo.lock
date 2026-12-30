@@ -3,12 +3,6 @@
 version = 4
 
 [[package]]
-name = "adler2"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
-
-[[package]]
 name = "aead"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1897,15 +1891,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
-name = "miniz_oxide"
-version = "0.8.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
-dependencies = [
- "adler2",
-]
-
-[[package]]
 name = "mio"
 version = "1.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2032,7 +2017,7 @@ checksum = "27b02d87554356db9e9a873add8782d4ea6e3e58ea071a9adb9a2e8ddb884a8b"
 [[package]]
 name = "netdev"
 version = "0.48.1"
-source = "git+https://github.com/BierDav/rocky?tag=v0.1.0-beta.42#6489c4cf44eae92efeac11acd4206c768fa321a4"
+source = "git+https://github.com/BierDav/rocky?tag=v0.1.0-beta.45#7366e83da33266800c74d7ab55b97af51c7ec8f5"
 dependencies = [
  "block2",
  "dispatch2",
@@ -2593,6 +2578,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2756,16 +2747,16 @@ dependencies = [
 [[package]]
 name = "rocky-apple-libc"
 version = "0.1.0"
-source = "git+https://github.com/BierDav/rocky?tag=v0.1.0-beta.42#6489c4cf44eae92efeac11acd4206c768fa321a4"
+source = "git+https://github.com/BierDav/rocky?tag=v0.1.0-beta.45#7366e83da33266800c74d7ab55b97af51c7ec8f5"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "rocky-core"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1aebe49105c5bd44839624ceec16ef0bcddc74f4d4664a46044c8a9a59c0695"
+checksum = "7868b8f25ebf6b104fae53229277e7d0242c2bf674efe17dd1479a07ca39e4ae"
 dependencies = [
  "serde",
  "serde_bytes",
@@ -2776,9 +2767,9 @@ dependencies = [
 
 [[package]]
 name = "rocky-credentials"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "62ffa537fd49e49ba161db85779e48752e8eca0e337e7b600dd59e90b8250885"
+checksum = "514556245164b27d6a373a394b4820f4765caa6a8a223ebe15090ee370684cd5"
 dependencies = [
  "bip39",
  "chacha20poly1305",
@@ -2796,9 +2787,9 @@ dependencies = [
 
 [[package]]
 name = "rocky-iroh"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31e96b75442caa86481873bb32427552830b445cc5fad9552913ba5cbc03a854"
+checksum = "56a92a527b245e6b409c24bea2011666501065c5bb40081bd5578232ebe21348"
 dependencies = [
  "async-dnssd",
  "chacha20poly1305",
@@ -2821,9 +2812,9 @@ dependencies = [
 
 [[package]]
 name = "rocky-platform"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba4e7d54267e9cf79d9a2c5f506aa001bf826a8abc1dbe4dc907d52f517bbbf9"
+checksum = "180c7427413125e9e934ee6bc12fa66854c2806c98f4c2bd7224ac8bdf5c229d"
 dependencies = [
  "futures-util",
  "getrandom 0.4.3",
@@ -2841,9 +2832,9 @@ dependencies = [
 
 [[package]]
 name = "rocky-sdk"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05af8aa1a35efb93ab1cdac05f0b77e291657eccf5c4e9d55ba19de9b459239f"
+checksum = "59fdcb5661ca790a420a901da37ca42fa44913cf5321828e4ce1e6beeb257539"
 dependencies = [
  "data-encoding",
  "futures-core",
@@ -2864,9 +2855,9 @@ dependencies = [
 
 [[package]]
 name = "rocky-secure"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a39de0f121964d7c42e03ced9ce2eb5c8ea318a880b99b11021e64176a95650"
+checksum = "b6d79aae58ad511a2c032ec0953dc1a6cf29a799e43d544bc5e1322fd2f82cac"
 dependencies = [
  "chacha20poly1305",
  "p2panda-core",
@@ -2886,9 +2877,9 @@ dependencies = [
 
 [[package]]
 name = "rocky-sqlite"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba7229ec162c189dcf376788cd2ebfd999595096e612e9f20dab5f177a758d4a"
+checksum = "0a0ecff3158b859494ffcf215bc86310fe78add257419785a8e64a9e6293067e"
 dependencies = [
  "cc",
  "js-sys",
@@ -2900,9 +2891,9 @@ dependencies = [
 
 [[package]]
 name = "rocky-sqlite-opfs"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "658af205305e5c9535a7d6eaf1a6a3bce9c16346f54f9fb5681bc814bd921056"
+checksum = "4bcc2890d197d47aeb268f5917882153b7584379d99b4413ae904d114ff1f866"
 dependencies = [
  "js-sys",
  "rsqlite-vfs",
@@ -2915,9 +2906,9 @@ dependencies = [
 
 [[package]]
 name = "rocky-storage"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b313c194ac6894dc67275f12159ed46826e40aec9546920f77a70435e8f55d71"
+checksum = "66379bce7de82486fdd05f0573583f9b5984c30f955ace4e3786745fc7d734b6"
 dependencies = [
  "rocky-core",
  "rocky-platform",
@@ -3254,15 +3245,9 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "shopme-store"
 version = "0.1.0"
 dependencies = [
- "blake3",
- "chacha20poly1305",
  "data-encoding",
- "iroh-dns",
  "jni 0.21.1",
- "miniz_oxide",
- "n0-error",
- "rand 0.10.4",
- "rocky-credentials",
+ "qrcode",
  "rocky-iroh",
  "rocky-sdk",
  "serde_json",

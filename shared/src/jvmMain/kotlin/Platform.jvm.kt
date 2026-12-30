@@ -2,13 +2,20 @@ package at.quickme.shopme
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import java.io.File
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import io.github.bierdav.schmaeh.defaultStorage
+import java.awt.FileDialog
+import java.awt.Frame
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Desktop has no passkey API the JVM can reach, so the recovery phrase (the same 32-byte
- * secret a passkey yields) stands in for it.
- *
  * The data directory is `-Dshopme.data=…` or `SHOPME_DATA_DIR` if set, so several instances can
  * run side by side, e.g. to try linking.
  */
@@ -16,7 +23,7 @@ import io.github.bierdav.schmaeh.defaultStorage
 actual fun rememberPlatform(): Platform = remember {
     val configured = System.getProperty("shopme.data") ?: System.getenv("SHOPME_DATA_DIR")
     val directory = configured?.let(::File) ?: File(defaultDataRoot(), "rocky")
-    Platform(directory.absolutePath, passkeys = null, defaultStorage("shopme"))
+    Platform(directory.absolutePath, ::scanImage, defaultStorage("shopme"), scanImage = true)
 }
 
 private fun defaultDataRoot(): File {
@@ -30,3 +37,21 @@ private fun defaultDataRoot(): File {
 }
 
 actual fun reduceMotion() = false
+
+/** A screenshot or photo of the invitation works on a computer without a camera. */
+private suspend fun scanImage(): String? {
+    val dialog = FileDialog(null as Frame?, "Shopme", FileDialog.LOAD)
+    val file = try {
+        dialog.isVisible = true
+        dialog.files.firstOrNull() ?: return null
+    } finally {
+        dialog.dispose()
+    }
+    return withContext(Dispatchers.IO) { decodeQr(ImageIO.read(file) ?: error("No image")) }
+}
+
+internal fun decodeQr(image: BufferedImage): String {
+    val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
+    val source = RGBLuminanceSource(image.width, image.height, pixels)
+    return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
+}
