@@ -34,7 +34,7 @@
 
     <!-- The database can't be opened -->
     <string name="broken_title">Shopme can’t open its data</string>
-    <string name="broken_text">Lists from the previous version can’t be upgraded. Deleting this copy permanently removes the list from this device. You can then start a new list or scan a QR code from an updated device.</string>
+    <string name="broken_text">Close any other Shopme windows and restart the app. If this list is from the previous version, it can’t be upgraded. Deleting the local copy permanently removes it from this device. You can then start a new list or scan a QR code from an updated device.</string>
     <string name="reset_device">Delete local copy</string>
 
     <!-- Devices -->
